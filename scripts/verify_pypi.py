@@ -27,6 +27,10 @@ def fail(message: str) -> None:
     sys.exit(1)
 
 
+def dist_files() -> list[Path]:
+    return [p for p in DIST.iterdir() if p.name.endswith((".whl", ".tar.gz"))]
+
+
 def published(version: str) -> dict[str, str]:
     url = f"https://pypi.org/pypi/novitora/{version}/json"
     request = urllib.request.Request(url, headers={"accept": "application/json", "user-agent": "novitora-release"})
@@ -35,7 +39,7 @@ def published(version: str) -> dict[str, str]:
             with urllib.request.urlopen(request, timeout=30) as response:
                 files = json.load(response)["urls"]
             listed = {f["filename"]: f["digests"]["sha256"] for f in files}
-            if all(p.name in listed for p in DIST.iterdir()):
+            if all(p.name in listed for p in dist_files()):
                 return listed
         except urllib.error.HTTPError as error:
             if error.code != 404:
@@ -48,7 +52,7 @@ def published(version: str) -> dict[str, str]:
 def main() -> None:
     if len(sys.argv) != 2:
         fail("usage: verify_pypi.py <version>")
-    local = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in DIST.iterdir()}
+    local = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in dist_files()}
     if not local:
         fail("dist/ is empty")
     remote = published(sys.argv[1])

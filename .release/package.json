@@ -1,0 +1,10 @@
+{
+  "name": "novitora-python-release-tools",
+  "private": true,
+  "description": "Release tooling, pinned apart from the library's dependencies. Only .github/workflows/release.yml uses it.",
+  "devDependencies": {
+    "@semantic-release/exec": "7.1.0",
+    "conventional-changelog-conventionalcommits": "10.4.1",
+    "semantic-release": "26.0.1"
+  }
+}

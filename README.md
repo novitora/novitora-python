@@ -1,0 +1,269 @@
+# Novitora Python library
+
+[![PyPI](https://img.shields.io/pypi/v/novitora)](https://pypi.org/project/novitora/)
+
+The official Python library for the [Novitora API](https://novitora.com/docs/api). Use it to convert files between
+formats from your own code: documents, images, audio, video, ebooks and more. It has a synchronous and an `asyncio`
+client, and full type hints.
+
+## Install
+
+```sh
+pip install novitora
+```
+
+It needs Python 3.10 or later.
+
+## Usage
+
+Create an API key on your [Novitora API keys page](https://novitora.com/account/api-keys) and set it as `NOVITORA_API_KEY`.
+
+```python
+from novitora import Novitora
+
+client = Novitora()  # reads NOVITORA_API_KEY
+
+result = client.convert("report.docx", to="pdf")
+result.save("report.pdf")
+```
+
+`file` can be a path, `bytes`, or an open binary file. The source format comes from the file name's extension; pass
+`from_` when there is none:
+
+```python
+with open("photo", "rb") as f:
+    jpg = client.convert(f, filename="photo", from_="heic", to="jpg").read()
+```
+
+`convert()` waits until the file is ready, so you get the result back even when a conversion runs longer than one
+HTTP request. The result keeps the API's answer:
+
+```python
+result.file_id  # "f4c1..."
+result.file_name  # "report.pdf"
+result.download_link  # works without a key for an hour; save the file
+```
+
+Use the client as a context manager, or call `client.close()`, to close its connections.
+
+### Async
+
+```python
+import asyncio
+from novitora import AsyncNovitora
+
+
+async def main() -> None:
+    async with AsyncNovitora() as client:
+        result = await client.convert("slides.pptx", to="pdf")
+        await result.save("slides.pdf")
+
+
+asyncio.run(main())
+```
+
+### Conversion options
+
+Some conversions take options, such as a width for images or a bitrate for audio. Ask the API which ones a pair
+accepts:
+
+```python
+pairs = client.formats.list()["conversions"]
+print(next(p["options"] for p in pairs if p["source"] == "png" and p["target"] == "webp"))
+
+client.convert("photo.png", to="webp", options={"resizeWidth": 1200, "stripMetadata": True})
+```
+
+`formats.list()` needs no API key.
+
+### Long conversions
+
+By default `convert()` waits up to 30 minutes (`max_wait`, in seconds). You can also return as soon as the API has
+accepted the file and pick the job up later:
+
+```python
+from novitora import PendingJob
+
+job = client.convert("lecture.mp4", to="mp3", wait=False)
+if isinstance(job, PendingJob):
+    # ... later, perhaps in another process
+    result = client.jobs.wait(job.file_id, max_wait=3600, notice=job.notice)
+    result.save("lecture.mp3")
+```
+
+`jobs.retrieve(file_id)` reads a job's status once, and `jobs.delete_files(file_id)` deletes the uploaded and
+converted files as soon as you have what you need.
+
+### Signed URLs
+
+A signed URL lets a script, an agent or another service run one kind of conversion without seeing your API key. Make it on
+your server:
+
+```python
+signed = client.sign(from_="png", to="webp", expires_in=600)
+```
+
+and use it anywhere, with no key:
+
+```python
+with Novitora(api_key="") as keyless:
+    keyless.convert("photo.png", signed_url=signed["url"]).save("photo.webp")
+```
+
+### Files at an address
+
+Pass `file_url` instead of a file and the API fetches the file itself, so it never passes through your server. The
+source format comes from the address's extension; pass `from_` when it has none:
+
+```python
+client.convert(file_url="https://example.com/reports/q3.docx", to="pdf")
+client.convert(file_url="https://example.com/download?id=42", from_="docx", to="pdf")
+```
+
+When the API cannot fetch it, you get a `FileImportError` whose `reason` says why: `URL_REFUSED` (not a public
+address), `URL_UNREACHABLE`, `URL_HTTP_ERROR`, `URL_WRONG_TYPE`, `URL_TIMEOUT`, `URL_TOO_MANY_REDIRECTS`, `URL_EMPTY`,
+`URL_DRIVE_CONFIRMATION`, `URL_TOO_LARGE` or `IMPORT_FAILED`.
+
+### Other operations
+
+Merging PDFs, splitting one, OCR, compressing a PDF or an image and turning images into a PDF are operations. List
+them and their options, then run one:
+
+```python
+client.operations.list()  # needs no API key
+
+client.operations.run("merge", files=["cover.pdf", "report.pdf"]).save("merged.pdf")
+client.operations.run("ocr", file="scan.png", options={"language": "deu"}).save("scan.pdf")
+```
+
+Name bytes or a stream in `files` as `(filename, file)`. `run()` waits like `convert()`, takes the same `wait`
+arguments and raises the same errors. `MergeOptions`, `OcrOptions` and the other `...Options` types list each
+operation's options.
+
+### Webhooks
+
+Instead of waiting, the API can POST to your server when a job ends. Give one job its own address:
+
+```python
+client.convert(
+    "lecture.mp4",
+    to="mp3",
+    wait=False,
+    webhook_url="https://example.com/hooks/novitora",
+    webhook_secret=os.environ["NOVITORA_WEBHOOK_SECRET"],  # 16 to 256 characters of your choice
+)
+```
+
+or register an endpoint that gets every job of the key (at most 5 a key):
+
+```python
+endpoint = client.webhooks.create("https://example.com/hooks/novitora")
+endpoint["secret"]  # "whsec_...": shown only now, so store it
+
+client.webhooks.list()
+client.webhooks.deliveries(limit=20)  # what each endpoint answered
+client.webhooks.delete(endpoint["id"])
+```
+
+Endpoint deliveries always carry an `X-Novitora-Signature` header; per-job `webhook_url` deliveries carry it when you pass
+`webhook_secret`. Check it with `verify_webhook()` against the raw body, before parsing it, and answer 400 when it raises:
+
+```python
+from novitora import WebhookVerificationError, verify_webhook
+
+
+@app.post("/hooks/novitora")  # Flask
+def novitora_hook():
+    try:
+        event = verify_webhook(
+            request.get_data(), request.headers.get("X-Novitora-Signature"), os.environ["NOVITORA_WEBHOOK_SECRET"]
+        )
+    except WebhookVerificationError:
+        return "", 400
+    if event["type"] == "job.completed":
+        print(event["data"]["fileId"], event["data"]["downloadLink"])
+    return "", 200
+```
+
+It refuses a signature older or newer than 5 minutes. A delivery can arrive more than once, so skip an event `id` you
+have already handled.
+
+## Errors
+
+Every error the library raises is a `NovitoraError`. When the API answers with an error status you get an `APIError`
+subclass that names it:
+
+```python
+from novitora import APIError, ConversionFailedError, PaymentRequiredError, RateLimitError
+
+try:
+    client.convert("scan.pdf", to="docx")
+except ConversionFailedError as error:
+    print("The file could not be converted:", error, error.reason)
+except PaymentRequiredError as error:
+    print("Payment required:", error.reason or error.code or error)
+except RateLimitError:
+    print("Slow down")
+except APIError as error:
+    print(error.status_code, error, "request", error.request_id)
+```
+
+| Status    | Error                                     |
+| --------- | ----------------------------------------- |
+| 400       | `BadRequestError`                         |
+| 401       | `AuthenticationError`                     |
+| 402       | `PaymentRequiredError`                    |
+| 403       | `PermissionDeniedError`                   |
+| 404       | `NotFoundError`                           |
+| 409       | `ConflictError`                           |
+| 413       | `PayloadTooLargeError`                    |
+| 415       | `UnsupportedMediaTypeError`               |
+| 422       | `UnprocessableEntityError`                |
+| 429       | `RateLimitError`                          |
+| 5xx       | `InternalServerError`                     |
+| no answer | `APIConnectionError`, `APITimeoutError`   |
+
+A conversion the API ran but could not finish raises `ConversionFailedError`, and a job that is still running when
+`max_wait` runs out raises `JobTimeoutError` with its `file_id`, so you can wait again. A file the API could not fetch
+from `file_url` raises `FileImportError` (400, 413 or 500) instead of the status's own class. Every `APIError` has the
+API's `reason` code when it sent one. Quote `request_id` when you ask us about a failed request.
+
+## Retries and timeouts
+
+Requests that are safe to repeat (reading a job, listing formats, deleting files) are retried twice on connection
+errors and on 408, 429 and 5xx answers other than 501, with a short exponential backoff that honours `Retry-After` up
+to 60 seconds. Starting a conversion or an operation is retried only when the API refused it before starting (429 and
+503), so a file is never converted twice. That covers `TOO_MANY_JOBS_IN_FLIGHT`, the 429 the API sends while the key
+already has as many jobs running as it may: the library waits the `Retry-After` it gives, and once the retries run out
+the `RateLimitError`'s `limit` says which cap was reached. Each HTTP request may take 5 minutes.
+
+```python
+client = Novitora(max_retries=4, timeout=60)
+```
+
+## Configuration
+
+| Argument          | Default                                              |                                          |
+| ----------------- | ---------------------------------------------------- | ---------------------------------------- |
+| `api_key`         | `NOVITORA_API_KEY`                                   | `""` for signed URLs and `formats.list()` |
+| `base_url`        | `NOVITORA_BASE_URL`, then `https://api.novitora.com` |                                          |
+| `timeout`         | 300                                                  | seconds per HTTP request                 |
+| `max_retries`     | 2                                                    |                                          |
+| `default_headers` |                                                      | sent with every request                  |
+| `http_client`     |                                                      | your own `httpx.Client` (or `AsyncClient`) |
+
+## Versioning
+
+The package follows semantic versioning. Its major version follows the API's (`/v1`), and `API_SPEC_VERSION` says
+which build of the API's OpenAPI document the types come from. The Node.js library is
+[`@novitora/sdk`](https://www.npmjs.com/package/@novitora/sdk), and the command-line tool is
+[`novitora`](https://www.npmjs.com/package/novitora).
+
+## Support
+
+Questions and bugs: [GitHub issues](https://github.com/novitora/novitora-python/issues) or api@novitora.com.
+Security reports: see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

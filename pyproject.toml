@@ -1,0 +1,86 @@
+[project]
+name = "novitora"
+dynamic = ["version"]
+description = "Official Python library for the Novitora file conversion API."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Uptraff Ltd", email = "api@novitora.com" }]
+requires-python = ">=3.10"
+dependencies = [
+  "httpx>=0.27,<1",
+  "typing-extensions>=4.7; python_version < '3.11'",
+]
+keywords = ["novitora", "file conversion", "convert", "pdf", "api", "sdk"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://novitora.com/docs/api"
+Documentation = "https://novitora.com/docs/api"
+Source = "https://github.com/novitora/novitora-python"
+Issues = "https://github.com/novitora/novitora-python/issues"
+Changelog = "https://github.com/novitora/novitora-python/releases"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=1.0",
+  "ruff>=0.14",
+  "pyright>=1.1.400",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/novitora/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/novitora"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/novitora", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q -m \"not live\""
+markers = ["live: calls the production API; needs NOVITORA_API_KEY"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["src/novitora/_types.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["UP006", "UP007", "UP035", "UP045", "RUF022"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"scripts/**" = ["S310", "S603", "S607"]
+
+[tool.pyright]
+include = ["src", "tests"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.10"
+typeCheckingMode = "strict"
+reportPrivateUsage = false
+reportMissingTypeStubs = false
+reportUnknownMemberType = false

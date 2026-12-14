@@ -188,6 +188,26 @@ def novitora_hook():
 It refuses a signature older or newer than 5 minutes. A delivery can arrive more than once, so skip an event `id` you
 have already handled.
 
+### Credits
+
+Read the credits left in the API wallet for your key's account:
+
+```python
+from novitora import NotFoundError, Novitora
+
+client = Novitora()
+
+try:
+    wallet = client.credits.retrieve()
+    print(f"Credits left: {wallet['balance']} (top up at {wallet['topUpUrl']})")
+except NotFoundError:
+    print("This key has no API wallet, or the API wallet is not enabled.")
+```
+
+`credits.retrieve()` is available on `AsyncNovitora` too (`await client.credits.retrieve()`). It requires an API key
+(signed URLs cannot read the wallet) and raises `NotFoundError` (404) when the API wallet is switched off or the key has
+no API wallet.
+
 ## Errors
 
 Every error the library raises is a `NovitoraError`. When the API answers with an error status you get an `APIError`
@@ -230,7 +250,7 @@ API's `reason` code when it sent one. Quote `request_id` when you ask us about a
 
 ## Retries and timeouts
 
-Requests that are safe to repeat (reading a job, listing formats, deleting files) are retried twice on connection
+Requests that are safe to repeat (reading a job, listing formats, reading credits, deleting files) are retried twice on connection
 errors and on 408, 429 and 5xx answers other than 501, with a short exponential backoff that honours `Retry-After` up
 to 60 seconds. Starting a conversion or an operation is retried only when the API refused it before starting (429 and
 503), so a file is never converted twice. That covers `TOO_MANY_JOBS_IN_FLIGHT`, the 429 the API sends while the key

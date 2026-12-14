@@ -35,6 +35,7 @@ RESPONSES = {
     ("/v1/convert/{source}/{target}", "post", "422"): "ConvertFailedResponse",
     ("/v1/jobs/{fileId}", "get", "200"): "JobStatusResponse",
     ("/v1/jobs/{fileId}/files", "delete", "200"): "DeleteFilesResponse",
+    ("/v1/credits", "get", "200"): "CreditsResponse",
     ("/v1/formats", "get", "200"): "FormatsResponse",
     ("/v1/sign", "get", "200"): "SignedUrlResponse",
     ("/v1/operations", "get", "200"): "OperationsResponse",

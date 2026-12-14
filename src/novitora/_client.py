@@ -27,6 +27,7 @@ from ._types import (
     ConversionOptions,
     ConvertAcceptedResponse,
     ConvertCompletedResponse,
+    CreditsResponse,
     DeleteFilesResponse,
     FormatsResponse,
     JobStatusResponse,
@@ -612,6 +613,23 @@ class Formats:
         return cast(FormatsResponse, data)
 
 
+class Credits:
+    """The API wallet that this key spends from."""
+
+    def __init__(self, client: Novitora) -> None:
+        self._client = client
+
+    def retrieve(self) -> CreditsResponse:
+        """Reads the credits left in the API wallet for this key's account.
+
+        Returns ``{"wallet": "api", "balance": ..., "topUpUrl": ...}``. Raises ``NotFoundError`` (404)
+        when the API wallet is not enabled or this key has no API wallet. Requires an API key; signed
+        URLs cannot read the wallet.
+        """
+        data, _ = self._client._request(_Request("GET", "/v1/credits", auth=True, retry="idempotent"))
+        return cast(CreditsResponse, data)
+
+
 def _list_of(data: Any, key: str, what: str) -> List[Any]:
     items = cast(Dict[str, Any], data).get(key) if isinstance(data, dict) else None
     if not isinstance(items, list):
@@ -758,6 +776,7 @@ class Novitora(_Base):
         super().__init__(api_key, base_url, timeout, max_retries, default_headers)
         self._owns_http = http_client is None
         self._http = http_client or httpx.Client(follow_redirects=False)
+        self.credits = Credits(self)
         self.jobs = Jobs(self)
         self.formats = Formats(self)
         self.operations = Operations(self)
@@ -968,6 +987,18 @@ class AsyncFormats:
         return cast(FormatsResponse, data)
 
 
+class AsyncCredits:
+    """The API wallet that this key spends from (async client)."""
+
+    def __init__(self, client: AsyncNovitora) -> None:
+        self._client = client
+
+    async def retrieve(self) -> CreditsResponse:
+        """Reads the credits left in the API wallet. See ``Novitora.credits.retrieve``."""
+        data, _ = await self._client._request(_Request("GET", "/v1/credits", auth=True, retry="idempotent"))
+        return cast(CreditsResponse, data)
+
+
 class AsyncOperations:
     def __init__(self, client: AsyncNovitora) -> None:
         self._client = client
@@ -1083,6 +1114,7 @@ class AsyncNovitora(_Base):
         super().__init__(api_key, base_url, timeout, max_retries, default_headers)
         self._owns_http = http_client is None
         self._http = http_client or httpx.AsyncClient(follow_redirects=False)
+        self.credits = AsyncCredits(self)
         self.jobs = AsyncJobs(self)
         self.formats = AsyncFormats(self)
         self.operations = AsyncOperations(self)

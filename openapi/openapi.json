@@ -3,7 +3,7 @@
   "info": {
     "title": "Novitora API",
     "description": "Convert files with Novitora from your own code: send a file and the format you want, get a download link back. Documentation: https://novitora.com/docs/api",
-    "version": "4.100.2"
+    "version": "4.111.0"
   },
   "components": {
     "securitySchemes": {
@@ -787,6 +787,8 @@
                         "TOO_MANY_PAGES": "PDF to DWG takes up to 150 pages per file. Split the PDF and convert the parts.",
                         "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
                         "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
                         "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
                         "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
                         "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
@@ -809,6 +811,9 @@
                         "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
                         "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
                         "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
                         "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
                         "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
                         "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",
@@ -1042,6 +1047,8 @@
                         "TOO_MANY_PAGES": "PDF to DWG takes up to 150 pages per file. Split the PDF and convert the parts.",
                         "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
                         "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
                         "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
                         "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
                         "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
@@ -1064,6 +1071,9 @@
                         "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
                         "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
                         "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
                         "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
                         "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
                         "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",
@@ -1478,6 +1488,170 @@
               "application/json": {
                 "schema": {
                   "description": "The API does not convert this pair: `GET /v1/formats` lists the ones it does.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "A code that stays the same, on the refusals that have one, such as URL_REFUSED or TOO_MANY_PAGES."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the key's calls this minute. Wait the Retry-After header's seconds.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "The seconds to wait before sending the request again."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Over the key's calls this minute. Wait the Retry-After header's seconds.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "A code that stays the same, on the refusals that have one, such as URL_REFUSED or TOO_MANY_PAGES."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/credits": {
+      "get": {
+        "summary": "Read your API wallet",
+        "tags": [
+          "v1 Public API"
+        ],
+        "description": "The credits left in the API wallet of the account the key belongs to. Every conversion costs 1 credit for each started minute it runs, at least 1, and a failed job costs nothing. While a job runs, the most it can cost is held and the rest comes back when it finishes, so the balance can dip during a job. Buy credits at novitora.com/account/api-keys. Requires an x-api-key from novitora.com/account; signed URLs cannot read the wallet.",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The wallet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The wallet",
+                  "type": "object",
+                  "properties": {
+                    "wallet": {
+                      "type": "string",
+                      "enum": [
+                        "api"
+                      ]
+                    },
+                    "balance": {
+                      "type": "integer",
+                      "description": "Credits that can be spent now."
+                    },
+                    "topUpUrl": {
+                      "type": "string",
+                      "description": "Where to buy more credits."
+                    }
+                  },
+                  "required": [
+                    "wallet",
+                    "balance",
+                    "topUpUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No `x-api-key`, a key that is wrong or revoked, or a signed URL that expired or was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "No `x-api-key`, a key that is wrong or revoked, or a signed URL that expired or was changed.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "A code that stays the same, on the refusals that have one, such as URL_REFUSED or TOO_MANY_PAGES."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The key has no wallet: the API wallet is not switched on, or the key is not a site key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key has no wallet: the API wallet is not switched on, or the key is not a site key",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -2131,6 +2305,8 @@
                         "TOO_MANY_PAGES": "PDF to DWG takes up to 150 pages per file. Split the PDF and convert the parts.",
                         "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
                         "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
                         "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
                         "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
                         "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
@@ -2153,6 +2329,9 @@
                         "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
                         "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
                         "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
                         "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
                         "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
                         "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",
@@ -2804,6 +2983,8 @@
                         "TOO_MANY_PAGES": "PDF to DWG takes up to 150 pages per file. Split the PDF and convert the parts.",
                         "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
                         "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
                         "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
                         "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
                         "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
@@ -2826,6 +3007,9 @@
                         "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
                         "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
                         "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
                         "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
                         "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
                         "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",
@@ -3457,6 +3641,8 @@
                         "TOO_MANY_PAGES": "PDF to DWG takes up to 150 pages per file. Split the PDF and convert the parts.",
                         "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
                         "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
                         "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
                         "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
                         "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
@@ -3479,6 +3665,9 @@
                         "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
                         "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
                         "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
                         "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
                         "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
                         "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",
@@ -4114,6 +4303,8 @@
                         "TOO_MANY_PAGES": "PDF to DWG takes up to 150 pages per file. Split the PDF and convert the parts.",
                         "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
                         "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
                         "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
                         "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
                         "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
@@ -4136,6 +4327,9 @@
                         "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
                         "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
                         "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
                         "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
                         "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
                         "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",
@@ -4783,6 +4977,8 @@
                         "TOO_MANY_PAGES": "PDF to DWG takes up to 150 pages per file. Split the PDF and convert the parts.",
                         "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
                         "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
                         "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
                         "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
                         "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
@@ -4805,6 +5001,9 @@
                         "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
                         "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
                         "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
                         "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
                         "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
                         "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",
@@ -5447,6 +5646,8 @@
                         "TOO_MANY_PAGES": "PDF to DWG takes up to 150 pages per file. Split the PDF and convert the parts.",
                         "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
                         "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
                         "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
                         "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
                         "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
@@ -5469,6 +5670,9 @@
                         "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
                         "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
                         "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
                         "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
                         "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
                         "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",
@@ -6091,6 +6295,8 @@
                         "TOO_MANY_PAGES": "PDF to DWG takes up to 150 pages per file. Split the PDF and convert the parts.",
                         "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
                         "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
                         "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
                         "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
                         "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
@@ -6113,6 +6319,9 @@
                         "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
                         "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
                         "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
                         "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
                         "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
                         "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",
@@ -6762,6 +6971,8 @@
                         "TOO_MANY_PAGES": "PDF to DWG takes up to 150 pages per file. Split the PDF and convert the parts.",
                         "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
                         "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
                         "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
                         "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
                         "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
@@ -6784,6 +6995,9 @@
                         "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
                         "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
                         "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
                         "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
                         "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
                         "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",

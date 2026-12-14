@@ -90,7 +90,8 @@ class PermissionDeniedError(APIError):
 
 
 class NotFoundError(APIError):
-    """404: unknown job, expired result, or a conversion pair the API does not offer."""
+    """404: unknown job, expired result, a conversion pair the API does not offer, or a key with no API wallet
+    on ``credits.retrieve()``."""
 
 
 class ConflictError(APIError):

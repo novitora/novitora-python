@@ -426,7 +426,7 @@ def async_client_for(api: FakeAPI) -> AsyncNovitora:
 
 
 def test_the_types_come_from_the_live_spec_version() -> None:
-    assert novitora.API_SPEC_VERSION == "4.100.2"
+    assert novitora.API_SPEC_VERSION == "4.111.0"
 
 
 def test_convert_sends_file_url_instead_of_a_file_and_takes_the_format_from_the_address() -> None:
@@ -667,6 +667,89 @@ async def test_the_async_client_has_operations_webhooks_and_file_url_too() -> No
         await client.convert(file_url="https://files.example/b.png", to="webp")
     await client.convert(SAMPLE, to="webp")
     assert [r.url.path for r in api.requests][-2:] == ["/v1/convert/png/webp", "/v1/convert/png/webp"]
+
+
+def test_credits_retrieve_returns_wallet_handles_404_and_retries_idempotently() -> None:
+    wallet = {"wallet": "api", "balance": 42, "topUpUrl": "https://novitora.com/account/api-keys"}
+    api = FakeAPI(ok(wallet))
+    assert client_for(api).credits.retrieve() == wallet
+    assert (api.requests[0].method, api.requests[0].url.path) == ("GET", "/v1/credits")
+    assert api.requests[0].headers["x-api-key"] == "ak_test"
+
+    not_found = FakeAPI(
+        ok(
+            {"statusCode": 404, "status": "FAILED", "error": "Not Found", "message": "This key has no API wallet"},
+            404,
+            {"cf-ray": "ray-wallet"},
+        )
+    )
+    with pytest.raises(NotFoundError) as caught:
+        client_for(not_found).credits.retrieve()
+    assert caught.value.status_code == 404
+    assert caught.value.request_id == "ray-wallet"
+    assert str(caught.value) == "404 This key has no API wallet"
+    assert len(not_found.requests) == 1  # 404 is never retried
+
+    keyless_api = FakeAPI()
+    keyless = Novitora(api_key="", base_url=BASE, http_client=httpx.Client(transport=httpx.MockTransport(keyless_api)))
+    with pytest.raises(NovitoraError, match="NOVITORA_API_KEY"):
+        keyless.credits.retrieve()
+    assert keyless_api.requests == []
+
+    retried = FakeAPI(
+        ok({"statusCode": 503, "message": "Your credits could not be read just now."}, 503, {"retry-after": "0"}),
+        httpx.ConnectError("reset"),
+        ok(wallet),
+    )
+    assert client_for(retried).credits.retrieve() == wallet
+    assert len(retried.requests) == 3
+    assert all(r.headers["x-api-key"] == "ak_test" for r in retried.requests)
+
+
+async def test_the_async_client_reads_credits_handles_404_and_retries_idempotently(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slept: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr(novitora._client.asyncio, "sleep", fake_sleep)  # pyright: ignore[reportPrivateUsage]
+
+    wallet = {"wallet": "api", "balance": 19, "topUpUrl": "https://novitora.com/account/api-keys"}
+    api = FakeAPI(ok(wallet))
+    assert await async_client_for(api).credits.retrieve() == wallet
+    assert (api.requests[0].method, api.requests[0].url.path) == ("GET", "/v1/credits")
+    assert api.requests[0].headers["x-api-key"] == "ak_test"
+
+    not_found = FakeAPI(
+        ok(
+            {"statusCode": 404, "status": "FAILED", "error": "Not Found", "message": "This key has no API wallet"},
+            404,
+        )
+    )
+    with pytest.raises(NotFoundError) as caught:
+        await async_client_for(not_found).credits.retrieve()
+    assert caught.value.status_code == 404
+    assert len(not_found.requests) == 1
+
+    keyless_api = FakeAPI()
+    keyless = AsyncNovitora(
+        api_key="", base_url=BASE, http_client=httpx.AsyncClient(transport=httpx.MockTransport(keyless_api))
+    )
+    with pytest.raises(NovitoraError, match="NOVITORA_API_KEY"):
+        await keyless.credits.retrieve()
+    assert keyless_api.requests == []
+
+    retried = FakeAPI(
+        ok({"statusCode": 503, "message": "busy"}, 503, {"retry-after": "0"}),
+        httpx.ConnectError("reset"),
+        ok(wallet),
+    )
+    assert await async_client_for(retried).credits.retrieve() == wallet
+    assert len(retried.requests) == 3
+    assert len(slept) == 2
+    assert all(r.headers["x-api-key"] == "ak_test" for r in retried.requests)
 
 
 # Signed by the API's webhook signer and checked with openssl.

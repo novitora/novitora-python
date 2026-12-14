@@ -14,10 +14,10 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import Literal, Required, TypedDict
 
-API_SPEC_VERSION = "4.100.2"
+API_SPEC_VERSION = "4.111.0"
 """The version of the OpenAPI document this library was built from."""
 
-__all__ = ["API_SPEC_VERSION", "CompressImageOptions", "CompressPdfOptions", "ConversionOptions", "ConversionPair", "ConvertAcceptedResponse", "ConvertCompletedResponse", "ConvertFailedResponse", "DeleteFilesResponse", "FormatsResponse", "ImagesToPdfOptions", "JobStatusResponse", "MergeOptions", "Notice", "OcrOptions", "OperationInfo", "OperationsResponse", "RemoveBackgroundOptions", "SignedUrlResponse", "SplitOptions", "UpscaleOptions", "WebhookDelivery", "WebhookDeliveryList", "WebhookEndpoint", "WebhookEndpointList", "WebhookEndpointWithSecret", "WebhookResendResponse"]
+__all__ = ["API_SPEC_VERSION", "CompressImageOptions", "CompressPdfOptions", "ConversionOptions", "ConversionPair", "ConvertAcceptedResponse", "ConvertCompletedResponse", "ConvertFailedResponse", "CreditsResponse", "DeleteFilesResponse", "FormatsResponse", "ImagesToPdfOptions", "JobStatusResponse", "MergeOptions", "Notice", "OcrOptions", "OperationInfo", "OperationsResponse", "RemoveBackgroundOptions", "SignedUrlResponse", "SplitOptions", "UpscaleOptions", "WebhookDelivery", "WebhookDeliveryList", "WebhookEndpoint", "WebhookEndpointList", "WebhookEndpointWithSecret", "WebhookResendResponse"]
 
 
 class CompressImageOptions(TypedDict, total=False):
@@ -155,6 +155,16 @@ class ConvertFailedResponse(TypedDict, total=False):
     """Why the job failed, when the converter recorded a reason: a code that stays the same, to act on, while `message` may be reworded. `x-failure-reasons` lists every reason with its message. A reason may be added, so treat one you do not know as a plain failure and show `message`."""
     status: Required[str]
     statusCode: Required[int]
+
+
+class CreditsResponse(TypedDict, total=False):
+    """The wallet"""
+
+    balance: Required[int]
+    """Credits that can be spent now."""
+    topUpUrl: Required[str]
+    """Where to buy more credits."""
+    wallet: Required[Literal["api"]]
 
 
 class DeleteFilesResponse(TypedDict, total=False):

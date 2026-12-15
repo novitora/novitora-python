@@ -1,0 +1,6 @@
+Novitora Client Software
+Copyright (c) 2026 Uptraff Ltd (registered in England and Wales, company number 16153901, 124 City Road, London, EC1V 2NX, United Kingdom).
+
+This repository's client source code is licensed under the MIT License (see LICENSE). You must retain the copyright and permission notices in all copies or substantial portions of the software.
+
+Scope boundary: the MIT License applies solely to this open-source client code. It grants no licence or rights over the hosted Novitora conversion service, backend engines, REST API, website content, or the Novitora name, wordmark, and logos, all of which remain the exclusive property of Uptraff Ltd under https://novitora.com/terms and https://novitora.com/legal/api-terms. You may not use the Novitora API, hosted service, or service outputs to train or build a competing AI model or conversion service, nor present a fork or derivative as an official Novitora product. Unauthorised use of the Novitora service, API, or trademarks may be unlawful and Uptraff Ltd will enforce its rights.

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
+# MIT applies to this client code only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).
 """Checks the built wheel and sdist before they are published.
 
 Usage: scripts/build.sh && python scripts/dist_check.py [<version>]
@@ -20,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-SDIST_FILES = re.compile(r"^(src/novitora/.+|README\.md|LICENSE|pyproject\.toml|PKG-INFO|\.gitignore)$")
+SDIST_FILES = re.compile(r"^(src/novitora/.+|README\.md|LICENSE|NOTICE|pyproject\.toml|PKG-INFO|\.gitignore)$")
 
 
 def fail(message: str) -> None:
@@ -47,7 +50,14 @@ def main() -> None:
     with zipfile.ZipFile(wheels[0]) as wheel:
         names = wheel.namelist()
         metadata = wheel.read(f"novitora-{version}.dist-info/METADATA").decode()
-    for required in ("novitora/__init__.py", "novitora/_client.py", "novitora/_types.py", "novitora/py.typed"):
+    for required in (
+        "novitora/__init__.py",
+        "novitora/_client.py",
+        "novitora/_types.py",
+        "novitora/py.typed",
+        f"novitora-{version}.dist-info/licenses/LICENSE",
+        f"novitora-{version}.dist-info/licenses/NOTICE",
+    ):
         if required not in names:
             fail(f"{required} is missing from the wheel")
     wheel_files = re.compile(rf"^(novitora/[^/]+\.(py|typed)|novitora-{re.escape(version)}\.dist-info/.+)$")

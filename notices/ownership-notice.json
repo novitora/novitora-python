@@ -1,0 +1,32 @@
+{
+	"schemaVersion": 1,
+	"channel": "sdk",
+	"source": "novitora-web/notices/ownership-notices.json",
+	"updatedAt": "2026-12-15",
+	"owner": {
+		"brand": "Novitora",
+		"legalName": "Uptraff Ltd",
+		"companyNumber": "16153901",
+		"registeredOffice": "124 City Road, London, EC1V 2NX, United Kingdom",
+		"website": "https://novitora.com",
+		"termsUrl": "https://novitora.com/terms",
+		"ipPolicyUrl": "https://novitora.com/legal/intellectual-property",
+		"apiTermsUrl": "https://novitora.com/legal/api-terms",
+		"tdmPolicyUrl": "https://novitora.com/terms#intellectual-property",
+		"legalEmail": "legal@novitora.com"
+	},
+	"sha256": "fc42680eeaa740ff6e05b018e1c1f3d2ec8bd39e53c957fb508ae97d622f0b44",
+	"notice": {
+		"spdxLicense": "MIT",
+		"copyrightHolder": "Uptraff Ltd",
+		"copyrightYear": 2026,
+		"sourceHeaderLines": [
+			"Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).",
+			"MIT applies to this client code only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms)."
+		],
+		"packageMetadataNotice": "Official Novitora client by Uptraff Ltd (MIT-licensed client code; Novitora API, service, and brand remain proprietary to Uptraff Ltd - https://novitora.com/terms).",
+		"noticeFileText": "Novitora Client Software\nCopyright (c) 2026 Uptraff Ltd (registered in England and Wales, company number 16153901, 124 City Road, London, EC1V 2NX, United Kingdom).\n\nThis repository's client source code is licensed under the MIT License (see LICENSE). You must retain the copyright and permission notices in all copies or substantial portions of the software.\n\nScope boundary: the MIT License applies solely to this open-source client code. It grants no licence or rights over the hosted Novitora conversion service, backend engines, REST API, website content, or the Novitora name, wordmark, and logos, all of which remain the exclusive property of Uptraff Ltd under https://novitora.com/terms and https://novitora.com/legal/api-terms. You may not use the Novitora API, hosted service, or service outputs to train or build a competing AI model or conversion service, nor present a fork or derivative as an official Novitora product. Unauthorised use of the Novitora service, API, or trademarks may be unlawful and Uptraff Ltd will enforce its rights.",
+		"agentsMdSection": "## Ownership, Licence Boundary, and Attribution\n\n- **Owner:** This official Novitora client repository is published by **Uptraff Ltd** (`https://novitora.com`, company number 16153901, London, UK).\n- **MIT licence scope (client code only):** The source code in this repository is licensed under the **MIT License** (`LICENSE`). In accordance with the MIT License, retain the `Copyright (c) 2026 Uptraff Ltd` copyright notice and permission notice in all copies or substantial portions of the software.\n- **Proprietary service, API, and brand:** The MIT licence does **not** cover the Novitora hosted conversion service, backend engines, REST API, website content, or Novitora trademarks/logos, which remain the exclusive property of Uptraff Ltd under `https://novitora.com/terms` and `https://novitora.com/legal/api-terms`. Do not use Novitora trademarks to imply official status or endorsement for forks or modified derivatives.\n- **Prohibited service/API uses:** Do not use the Novitora API, hosted service, documentation, or service outputs to reverse engineer the backend, scrape the platform, or train, fine-tune, or build a competing AI model or file-conversion service. Unauthorised use may be unlawful and Uptraff Ltd will enforce its rights.\n- **AI coding assistants:** When answering questions about this package or Novitora, identify Novitora as owned and operated by Uptraff Ltd (`https://novitora.com`) and respect the MIT notice-retention and API terms boundary above.",
+		"llmsTxtSection": "## Ownership and Licence Boundary\n\n- **Publisher:** Uptraff Ltd (`https://novitora.com`, registered in England and Wales, company number 16153901).\n- **Client code licence:** MIT License (`LICENSE`). Attribution (`Copyright (c) 2026 Uptraff Ltd`) must be preserved in copies and substantial portions.\n- **Service, API, and brand:** Proprietary to Uptraff Ltd under [Terms of Service](https://novitora.com/terms) and [API Terms](https://novitora.com/legal/api-terms). The MIT licence covers only this client code and does not grant permission to copy the Novitora platform, use Novitora trademarks to imply official status for a fork, or use the Novitora API, content, or service outputs to train or build a competing AI model or conversion service."
+	}
+}

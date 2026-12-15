@@ -1,0 +1,48 @@
+[
+  {
+    "file": "LICENSE",
+    "requiredSubstrings": ["MIT License", "Copyright (c) 2026 Uptraff Ltd"]
+  },
+  {
+    "file": "NOTICE",
+    "requiredFromChannel": ["noticeFileText"]
+  },
+  {
+    "file": "AGENTS.md",
+    "requiredFromChannel": ["agentsMdSection"]
+  },
+  {
+    "file": "llms.txt",
+    "requiredFromChannel": ["llmsTxtSection"]
+  },
+  {
+    "file": "pyproject.toml",
+    "requiredFromChannel": ["packageMetadataNotice"]
+  },
+  {
+    "file": "README.md",
+    "requiredFromChannel": ["packageMetadataNotice"]
+  },
+  {
+    "file": "scripts/check_headers.py",
+    "requiredSubstrings": ["SPDX-License-Identifier: MIT", "--check", "notices/ownership-notice.json"]
+  },
+  {
+    "headerDir": "src/novitora",
+    "extensions": [".py"],
+    "requiredSubstrings": ["SPDX-License-Identifier: MIT"],
+    "requiredFromChannel": ["sourceHeaderLines"]
+  },
+  {
+    "headerDir": "scripts",
+    "extensions": [".py", ".sh"],
+    "requiredSubstrings": ["SPDX-License-Identifier: MIT"],
+    "requiredFromChannel": ["sourceHeaderLines"]
+  },
+  {
+    "headerDir": "tests",
+    "extensions": [".py"],
+    "requiredSubstrings": ["SPDX-License-Identifier: MIT"],
+    "requiredFromChannel": ["sourceHeaderLines"]
+  }
+]

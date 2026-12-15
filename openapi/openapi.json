@@ -3,7 +3,7 @@
   "info": {
     "title": "Novitora API",
     "description": "Convert files with Novitora from your own code: send a file and the format you want, get a download link back. Documentation: https://novitora.com/docs/api",
-    "version": "4.111.0"
+    "version": "4.113.5"
   },
   "components": {
     "securitySchemes": {
@@ -599,11 +599,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -1742,25 +1742,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Supported conversions",
                   "type": "object",
+                  "description": "Supported conversions",
                   "properties": {
                     "conversions": {
                       "type": "array",
                       "items": {
                         "type": "object",
+                        "description": "One supported source -> target pair published by GET /v1/formats.",
                         "properties": {
                           "source": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "Source file format extension, lower-case."
                           },
                           "target": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "Target file format extension, lower-case."
                           },
                           "options": {
                             "type": "array",
                             "items": {
                               "type": "string"
-                            }
+                            },
+                            "description": "Optional per-job option field names this pair accepts."
                           },
                           "load": {
                             "type": "string",
@@ -1768,14 +1772,16 @@
                               "standard",
                               "heavy",
                               "gpu"
-                            ]
+                            ],
+                            "description": "Which of the account's caps on jobs in flight the pair's job counts against."
                           }
                         },
                         "required": [
                           "source",
                           "target"
                         ]
-                      }
+                      },
+                      "description": "Supported (source, target) conversion pairs."
                     }
                   },
                   "required": [
@@ -2127,11 +2133,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -2805,11 +2811,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -3463,11 +3469,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -4125,11 +4131,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -4799,11 +4805,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -5468,11 +5474,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -6117,11 +6123,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -6793,11 +6799,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets or the person who made it is no longer in its team. Make a new key at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {

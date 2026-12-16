@@ -42,9 +42,11 @@ class APIError(NovitoraError):
     status_code: int
     """HTTP status code."""
     code: Optional[str]
-    """Machine-readable code when the API sends one."""
+    """Machine-readable code when an endpoint sends one in ``code``. Most ``/v1`` refusals send ``reason`` instead."""
     reason: Optional[str]
-    """The API's reason for the error when it gives one (``TOO_MANY_JOBS_IN_FLIGHT``, ``URL_UNREACHABLE``, ...)."""
+    """Machine-readable reason when the API sends one (``WALLET_EMPTY``, ``KEY_HAS_NO_WALLET``,
+    ``TOO_MANY_JOBS_IN_FLIGHT``, ``MONTHLY_LIMIT_REACHED``, ``CREDITS_UNAVAILABLE``, ``UPLOAD_CHECKS_BUSY``,
+    ``URL_UNREACHABLE``, ...)."""
     body: Union[Dict[str, Any], str, None]
     """The parsed JSON body, or the raw text when the body was not JSON."""
     response: httpx.Response
@@ -64,6 +66,20 @@ class APIError(NovitoraError):
     def headers(self) -> httpx.Headers:
         return self.response.headers
 
+    @property
+    def retry_after(self) -> Optional[float]:
+        """Seconds to wait before retrying, from ``Retry-After``, when the API sent one (429 and 503)."""
+        return retry_after_seconds(self.response.headers)
+
+    @property
+    def limit(self) -> Optional[Dict[str, Any]]:
+        """Structured limit or wallet details on refusals that name them, such as ``WALLET_EMPTY``
+        (``{"wallet": "api", "needed": ..., "balance": ..., "topUpUrl": ...}``), ``KEY_HAS_NO_WALLET``
+        (``{"wallet": "api", "topUpUrl": ...}``) or ``TOO_MANY_JOBS_IN_FLIGHT``
+        (``{"load": ..., "jobsInFlight": ..., "maxJobsInFlight": ...}``)."""
+        limit = self.body.get("limit") if isinstance(self.body, dict) else None
+        return dict(cast(Dict[str, Any], limit)) if isinstance(limit, dict) else None
+
 
 def _describe(status: int, body: Union[Dict[str, Any], str, None]) -> str:
     if isinstance(body, dict) and isinstance(body.get("message"), str) and body["message"]:
@@ -82,11 +98,23 @@ class AuthenticationError(APIError):
 
 
 class PaymentRequiredError(APIError):
-    """402 Payment Required; ``reason`` or ``code`` carries the API's reason."""
+    """402: the job cannot be paid for, so it is refused before it starts and nothing is charged.
+
+    - ``reason == "WALLET_EMPTY"``: the key's API wallet does not have enough credits left for the job. ``limit``
+      carries ``{"wallet": "api", "needed": ..., "balance": ..., "topUpUrl": ...}``: ``needed`` is the fewest credits a
+      job needs to start, ``balance`` is what is left, and ``topUpUrl`` is where an admin adds credits. Answered only
+      while API jobs are paid for from the API wallet.
+    """
 
 
 class PermissionDeniedError(APIError):
-    """403: the key may not do this."""
+    """403: the key cannot start jobs.
+
+    - ``reason == "KEY_HAS_NO_WALLET"``: the key spends no API wallet, because it was made before API wallets, its
+      maker left the team, or the team was deleted. ``limit`` carries ``{"wallet": "api", "topUpUrl": ...}``: make a
+      new key as a current member of a team with an API wallet at ``limit["topUpUrl"]``. Answered only while API jobs
+      are paid for from the API wallet.
+    """
 
 
 class NotFoundError(APIError):
@@ -111,24 +139,35 @@ class UnprocessableEntityError(APIError):
 
 
 class RateLimitError(APIError):
-    """429: too many requests a minute, the monthly allowance is used up, or (``reason``
-    ``TOO_MANY_JOBS_IN_FLIGHT``) the key already has as many jobs queued or running as it may."""
+    """429: too many calls. On a job-start request nothing was started; check ``reason`` to tell the refusals apart.
+    Each sends ``Retry-After`` (``retry_after``, in seconds):
 
-    @property
-    def retry_after(self) -> Optional[float]:
-        """Seconds until the API accepts the next request, from ``Retry-After``, when it sent one."""
-        return retry_after_seconds(self.response.headers)
+    - ``"TOO_MANY_JOBS_IN_FLIGHT"``: the account already has as many jobs queued or running as it may. ``limit``
+      carries ``{"load": ..., "jobsInFlight": ..., "maxJobsInFlight": ...}``, where ``load`` is ``"all"``, ``"heavy"``
+      or ``"gpu"``.
+    - ``"MONTHLY_LIMIT_REACHED"``: the account has used its API calls for the month and may call again on the first of
+      the next month (UTC). Answered only until API jobs are paid for from the API wallet.
+    - ``None`` (no ``reason``): over the key's calls this minute.
 
-    @property
-    def limit(self) -> Optional[Dict[str, Any]]:
-        """For ``TOO_MANY_JOBS_IN_FLIGHT``, the cap that was reached:
-        ``{"load": ..., "jobsInFlight": ..., "maxJobsInFlight": ...}``."""
-        limit = self.body.get("limit") if isinstance(self.body, dict) else None
-        return dict(cast(Dict[str, Any], limit)) if isinstance(limit, dict) else None
+    Starting a job retries a 429 automatically when ``Retry-After`` is 60 seconds or less, so this reaches you once
+    those retries run out or immediately when ``Retry-After`` is longer.
+    """
 
 
 class InternalServerError(APIError):
-    """5xx: something failed on Novitora's side."""
+    """5xx: something failed or was temporarily unavailable on Novitora's side.
+
+    When a job-start request answers ``status_code == 503``, nothing was started and the client retries automatically
+    (honouring ``Retry-After`` up to 60 seconds), so this reaches you once those retries run out or immediately when
+    ``Retry-After`` is longer (a 503 during ``jobs.wait()`` polling arrives after the job was already accepted):
+
+    - ``reason == "CREDITS_UNAVAILABLE"``: the key's API wallet could not be checked just then, so nothing was held or
+      charged; retry after ``retry_after`` (60 seconds). Answered only while API jobs are paid for from the API wallet.
+    - ``reason == "UPLOAD_CHECKS_BUSY"``: every reader that checks uploaded files is in use, so the file has not been
+      checked yet; retry after ``retry_after`` seconds (it can be refused again while they stay busy).
+    - Another reason or ``None`` (no ``reason``): a service the API needs was busy or could not be reached; try again
+      shortly.
+    """
 
 
 class FileImportError(APIError):

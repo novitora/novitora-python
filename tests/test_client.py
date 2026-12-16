@@ -30,6 +30,7 @@ from novitora import (
     NovitoraError,
     PaymentRequiredError,
     PendingJob,
+    PermissionDeniedError,
     RateLimitError,
     UnprocessableEntityError,
 )
@@ -341,6 +342,288 @@ def test_statuses_map_to_named_errors() -> None:
         client_for(api).jobs.delete_files("f1")
 
 
+def test_refusal_codes_expose_reason_limit_and_retry_after(no_real_sleep: list[float]) -> None:
+    api = FakeAPI(
+        ok(
+            {
+                "statusCode": 402,
+                "status": "FAILED",
+                "error": "Payment Required",
+                "reason": "WALLET_EMPTY",
+                "message": "Your API wallet is empty: a job needs at least 1 credit and 0 are left.",
+                "limit": {
+                    "wallet": "api",
+                    "needed": 1,
+                    "balance": 0,
+                    "topUpUrl": "https://novitora.com/account/billing",
+                },
+            },
+            402,
+        )
+    )
+    with pytest.raises(PaymentRequiredError) as err_402:
+        client_for(api).convert(SAMPLE, to="webp")
+    assert err_402.value.status_code == 402
+    assert err_402.value.reason == "WALLET_EMPTY"
+    assert err_402.value.limit == {
+        "wallet": "api",
+        "needed": 1,
+        "balance": 0,
+        "topUpUrl": "https://novitora.com/account/billing",
+    }
+    assert len(api.requests) == 1
+
+    api = FakeAPI(
+        ok(
+            {
+                "statusCode": 403,
+                "status": "FAILED",
+                "error": "Forbidden",
+                "reason": "KEY_HAS_NO_WALLET",
+                "message": "This API key spends no API wallet.",
+                "limit": {"wallet": "api", "topUpUrl": "https://novitora.com/account/api-keys"},
+            },
+            403,
+        )
+    )
+    with pytest.raises(PermissionDeniedError) as err_403:
+        client_for(api).convert(SAMPLE, to="webp")
+    assert err_403.value.status_code == 403
+    assert err_403.value.reason == "KEY_HAS_NO_WALLET"
+    assert err_403.value.limit == {"wallet": "api", "topUpUrl": "https://novitora.com/account/api-keys"}
+    assert len(api.requests) == 1
+
+    api = FakeAPI(
+        ok(
+            {
+                "statusCode": 429,
+                "error": "TooManyRequestsError",
+                "reason": "MONTHLY_LIMIT_REACHED",
+                "message": "This account has used its 1000 API calls for the month",
+            },
+            429,
+            {"retry-after": "86400"},
+        )
+    )
+    with pytest.raises(RateLimitError) as err_monthly:
+        client_for(api).convert(SAMPLE, to="webp")
+    assert err_monthly.value.status_code == 429
+    assert err_monthly.value.reason == "MONTHLY_LIMIT_REACHED"
+    assert err_monthly.value.retry_after == 86400.0
+    assert err_monthly.value.limit is None
+    assert len(api.requests) == 1
+
+    api = FakeAPI(
+        ok(
+            {"statusCode": 429, "error": "Too Many Requests", "message": "Too many calls this minute"},
+            429,
+            {"retry-after": "12"},
+        )
+    )
+    with pytest.raises(RateLimitError) as err_minute:
+        client_for(api, max_retries=0).convert(SAMPLE, to="webp")
+    assert err_minute.value.reason is None
+    assert err_minute.value.retry_after == 12.0
+
+    credits_unavailable = {
+        "statusCode": 503,
+        "status": "FAILED",
+        "error": "Service Unavailable",
+        "reason": "CREDITS_UNAVAILABLE",
+        "message": "Your credits could not be checked just now. Try again in a minute.",
+    }
+    api = FakeAPI(
+        ok(credits_unavailable, 503, {"retry-after": "60"}),
+        ok(credits_unavailable, 503, {"retry-after": "60"}),
+    )
+    with pytest.raises(InternalServerError) as err_503:
+        client_for(api, max_retries=1).convert(SAMPLE, to="webp")
+    assert err_503.value.status_code == 503
+    assert err_503.value.reason == "CREDITS_UNAVAILABLE"
+    assert err_503.value.retry_after == 60.0
+    assert err_503.value.limit is None
+    assert no_real_sleep == [60.0]
+    assert len(api.requests) == 2
+
+    api = FakeAPI(
+        ok(
+            {
+                "statusCode": 503,
+                "status": "FAILED",
+                "error": "Service Unavailable",
+                "reason": "UPLOAD_CHECKS_BUSY",
+                "message": "Every reader that checks uploaded files is in use.",
+            },
+            503,
+            {"retry-after": "5"},
+        )
+    )
+    with pytest.raises(InternalServerError) as err_upload_busy:
+        client_for(api, max_retries=0).convert(SAMPLE, to="webp")
+    assert err_upload_busy.value.status_code == 503
+    assert err_upload_busy.value.reason == "UPLOAD_CHECKS_BUSY"
+    assert err_upload_busy.value.retry_after == 5.0
+
+    api = FakeAPI(ok({"statusCode": 503, "error": "Service Unavailable", "message": "Try again shortly"}, 503))
+    with pytest.raises(InternalServerError) as err_busy:
+        client_for(api, max_retries=0).convert(SAMPLE, to="webp")
+    assert err_busy.value.status_code == 503
+    assert err_busy.value.reason is None
+    assert err_busy.value.retry_after is None
+
+    api = FakeAPI(ok({"statusCode": 402, "reason": "WALLET_EMPTY", "limit": ["not", "a", "dict"]}, 402))
+    with pytest.raises(PaymentRequiredError) as err_bad_limit:
+        client_for(api).convert(SAMPLE, to="webp")
+    assert err_bad_limit.value.limit is None
+
+
+async def test_the_async_client_exposes_refusal_codes(monkeypatch: pytest.MonkeyPatch) -> None:
+    slept: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr(novitora._client.asyncio, "sleep", fake_sleep)
+
+    credits_unavailable = {
+        "statusCode": 503,
+        "status": "FAILED",
+        "error": "Service Unavailable",
+        "reason": "CREDITS_UNAVAILABLE",
+        "message": "Try again in a minute.",
+    }
+    upload_busy = {
+        "statusCode": 503,
+        "status": "FAILED",
+        "error": "Service Unavailable",
+        "reason": "UPLOAD_CHECKS_BUSY",
+        "message": "Upload checks busy.",
+    }
+    in_flight = {
+        "statusCode": 429,
+        "status": "FAILED",
+        "error": "Too Many Requests",
+        "reason": "TOO_MANY_JOBS_IN_FLIGHT",
+        "message": "Too many jobs in flight.",
+        "limit": {"load": "all", "jobsInFlight": 6, "maxJobsInFlight": 6},
+    }
+    per_minute = {"statusCode": 429, "error": "Too Many Requests", "message": "Per-minute limit."}
+    busy = {"statusCode": 503, "error": "Service Unavailable", "message": "Temporarily busy."}
+    api = FakeAPI(
+        ok(
+            {
+                "statusCode": 402,
+                "status": "FAILED",
+                "error": "Payment Required",
+                "reason": "WALLET_EMPTY",
+                "message": "Wallet empty",
+                "limit": {
+                    "wallet": "api",
+                    "needed": 1,
+                    "balance": 0,
+                    "topUpUrl": "https://novitora.com/account/billing",
+                },
+            },
+            402,
+        ),
+        ok(
+            {
+                "statusCode": 403,
+                "status": "FAILED",
+                "error": "Forbidden",
+                "reason": "KEY_HAS_NO_WALLET",
+                "message": "No wallet",
+                "limit": {"wallet": "api", "topUpUrl": "https://novitora.com/account/api-keys"},
+            },
+            403,
+        ),
+        ok(credits_unavailable, 503, {"retry-after": "60"}),
+        ok(credits_unavailable, 503, {"retry-after": "60"}),
+        ok(upload_busy, 503, {"retry-after": "5"}),
+        ok(upload_busy, 503, {"retry-after": "5"}),
+        ok(in_flight, 429, {"retry-after": "10"}),
+        ok(in_flight, 429, {"retry-after": "10"}),
+        ok(
+            {
+                "statusCode": 429,
+                "error": "TooManyRequestsError",
+                "reason": "MONTHLY_LIMIT_REACHED",
+                "message": "Monthly limit reached.",
+            },
+            429,
+            {"retry-after": "86400"},
+        ),
+        ok(per_minute, 429, {"retry-after": "12"}),
+        ok(per_minute, 429, {"retry-after": "12"}),
+        ok(busy, 503),
+        ok(busy, 503),
+    )
+    client = AsyncNovitora(
+        api_key="ak_test",
+        base_url=BASE,
+        max_retries=1,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(api)),
+    )
+    with pytest.raises(PaymentRequiredError) as err_402:
+        await client.convert(SAMPLE, to="webp")
+    assert err_402.value.reason == "WALLET_EMPTY"
+    assert err_402.value.limit == {
+        "wallet": "api",
+        "needed": 1,
+        "balance": 0,
+        "topUpUrl": "https://novitora.com/account/billing",
+    }
+    assert len(api.requests) == 1
+
+    with pytest.raises(PermissionDeniedError) as err_403:
+        await client.convert(SAMPLE, to="webp")
+    assert err_403.value.reason == "KEY_HAS_NO_WALLET"
+    assert err_403.value.limit == {"wallet": "api", "topUpUrl": "https://novitora.com/account/api-keys"}
+    assert len(api.requests) == 2
+
+    with pytest.raises(InternalServerError) as err_503:
+        await client.convert(SAMPLE, to="webp")
+    assert err_503.value.status_code == 503
+    assert err_503.value.reason == "CREDITS_UNAVAILABLE"
+    assert err_503.value.retry_after == 60.0
+    assert len(api.requests) == 4
+
+    with pytest.raises(InternalServerError) as err_upload_busy:
+        await client.convert(SAMPLE, to="webp")
+    assert err_upload_busy.value.status_code == 503
+    assert err_upload_busy.value.reason == "UPLOAD_CHECKS_BUSY"
+    assert err_upload_busy.value.retry_after == 5.0
+    assert len(api.requests) == 6
+
+    with pytest.raises(RateLimitError) as err_in_flight:
+        await client.convert(SAMPLE, to="webp")
+    assert err_in_flight.value.reason == "TOO_MANY_JOBS_IN_FLIGHT"
+    assert err_in_flight.value.limit == {"load": "all", "jobsInFlight": 6, "maxJobsInFlight": 6}
+    assert err_in_flight.value.retry_after == 10.0
+    assert len(api.requests) == 8
+
+    with pytest.raises(RateLimitError) as err_monthly:
+        await client.convert(SAMPLE, to="webp")
+    assert err_monthly.value.reason == "MONTHLY_LIMIT_REACHED"
+    assert err_monthly.value.retry_after == 86400.0
+    assert len(api.requests) == 9
+
+    with pytest.raises(RateLimitError) as err_minute:
+        await client.convert(SAMPLE, to="webp")
+    assert err_minute.value.reason is None
+    assert err_minute.value.retry_after == 12.0
+    assert len(api.requests) == 11
+
+    with pytest.raises(InternalServerError) as err_busy:
+        await client.convert(SAMPLE, to="webp")
+    assert err_busy.value.status_code == 503
+    assert err_busy.value.reason is None
+    assert err_busy.value.retry_after is None
+    assert len(api.requests) == 13
+    assert slept[:4] == [60.0, 5.0, 10.0, 12.0]
+    assert len(slept) == 5
+
+
 def test_a_request_that_times_out_raises_a_timeout_error() -> None:
     api = FakeAPI(httpx.ReadTimeout("slow"))
     with pytest.raises(APITimeoutError):
@@ -430,7 +713,7 @@ def async_client_for(api: FakeAPI) -> AsyncNovitora:
 
 
 def test_the_types_come_from_the_live_spec_version() -> None:
-    assert novitora.API_SPEC_VERSION == "4.111.0"
+    assert novitora.API_SPEC_VERSION == "4.115.0"
 
 
 def test_convert_sends_file_url_instead_of_a_file_and_takes_the_format_from_the_address() -> None:
@@ -540,6 +823,7 @@ def test_too_many_jobs_in_flight_says_which_cap_once_retries_run_out() -> None:
     with pytest.raises(RateLimitError) as caught:
         client_for(api).operations.run("merge", files=[SAMPLE, SAMPLE])
     assert caught.value.reason == "TOO_MANY_JOBS_IN_FLIGHT"
+    assert caught.value.retry_after == 5.0
     assert caught.value.limit == {"load": "heavy", "jobsInFlight": 2, "maxJobsInFlight": 2}
     assert len(api.requests) == 3
 

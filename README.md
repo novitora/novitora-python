@@ -245,17 +245,92 @@ except APIError as error:
 
 A conversion the API ran but could not finish raises `ConversionFailedError`, and a job that is still running when
 `max_wait` runs out raises `JobTimeoutError` with its `file_id`, so you can wait again. A file the API could not fetch
-from `file_url` raises `FileImportError` (400, 413 or 500) instead of the status's own class. Every `APIError` has the
-API's `reason` code when it sent one. Quote `request_id` when you ask us about a failed request.
+from `file_url` raises `FileImportError` (400, 413 or 500) instead of the status's own class. Every `APIError` exposes
+`reason`, `limit` and `retry_after` when the API sent them. Quote `request_id` when you ask us about a failed request.
+
+### Refusal codes
+
+When the API refuses to start a job before any work begins, nothing is charged and `reason` tells the refusals apart:
+
+| Status | Error                                        | `reason`                  | Details                                                                                                                                            |
+| ------ | -------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 402    | `PaymentRequiredError`                       | `WALLET_EMPTY`            | The key's API wallet does not have enough credits left for the job. `limit` has `wallet`, `needed`, `balance` and `topUpUrl` (where an admin adds credits). |
+| 403    | `PermissionDeniedError`                      | `KEY_HAS_NO_WALLET`       | The key spends no API wallet (made before API wallets, its maker left the team, or the team was deleted). `limit` has `wallet` and `topUpUrl` (where to make a new key as a current member of a team with an API wallet). |
+| 429    | `RateLimitError`                             | `TOO_MANY_JOBS_IN_FLIGHT` | Account already has as many jobs queued or running as it may. `limit` has `load` (`all`, `heavy` or `gpu`), `jobsInFlight` and `maxJobsInFlight`.  |
+| 429    | `RateLimitError`                             | `MONTHLY_LIMIT_REACHED`   | Monthly API calls are used up until the first of the next month (UTC); answered only until API jobs are paid for from the API wallet.              |
+| 429    | `RateLimitError`                             | *(none)*                  | Over the key's calls this minute. Wait `retry_after` seconds.                                                                                      |
+| 503    | `InternalServerError` (`status_code == 503`) | `CREDITS_UNAVAILABLE`     | The API wallet could not be checked just then, so nothing was held or charged. Wait `retry_after` (60 s) and retry.                                |
+| 503    | `InternalServerError` (`status_code == 503`) | `UPLOAD_CHECKS_BUSY`      | Every reader that checks uploaded files is in use, so the file has not been checked yet. Wait `retry_after` seconds and retry.                     |
+| 503    | `InternalServerError` (`status_code == 503`) | *(none)*                  | A service the API needs was busy or could not be reached. Retry shortly.                                                                           |
+
+`WALLET_EMPTY`, `KEY_HAS_NO_WALLET` and `CREDITS_UNAVAILABLE` are answered only while API jobs are paid for from the
+API wallet. Every 429, `CREDITS_UNAVAILABLE` and `UPLOAD_CHECKS_BUSY` carry a `Retry-After` header
+(`error.retry_after`, in seconds).
+
+Pass `wait=False` when you want to distinguish a refusal to start a job from a transient error while polling its status:
+
+```python
+from novitora import (
+    InternalServerError,
+    Novitora,
+    PaymentRequiredError,
+    PendingJob,
+    PermissionDeniedError,
+    RateLimitError,
+)
+
+client = Novitora()
+job = None
+try:
+    job = client.convert("scan.pdf", to="docx", wait=False)
+except PaymentRequiredError as error:
+    if error.reason == "WALLET_EMPTY":
+        limit = error.limit or {}
+        print(
+            f"API wallet empty (need {limit.get('needed')}, left {limit.get('balance')}). Top up at {limit.get('topUpUrl')}"
+        )
+    else:
+        raise
+except PermissionDeniedError as error:
+    if error.reason == "KEY_HAS_NO_WALLET":
+        limit = error.limit or {}
+        print(f"This key spends no API wallet. Create a new key at {limit.get('topUpUrl')}")
+    else:
+        raise
+except RateLimitError as error:
+    if error.reason == "TOO_MANY_JOBS_IN_FLIGHT":
+        limit = error.limit or {}
+        print("Concurrent job cap reached:", limit.get("load"), "retry in", error.retry_after, "s")
+    elif error.reason == "MONTHLY_LIMIT_REACHED":
+        print("Monthly calls used up; resets in", error.retry_after, "s")
+    else:
+        print("Per-minute rate limit; retry in", error.retry_after, "s")
+except InternalServerError as error:
+    if error.status_code == 503 and error.reason == "CREDITS_UNAVAILABLE":
+        print("API wallet check unavailable; retry in", error.retry_after or 60, "s")
+    elif error.status_code == 503 and error.reason == "UPLOAD_CHECKS_BUSY":
+        print("Upload checks busy; retry in", error.retry_after, "s")
+    elif error.status_code == 503 and error.retry_after is not None:
+        print("Service temporarily busy; retry in", error.retry_after, "s")
+    elif error.status_code == 503:
+        print("Service temporarily busy; retry shortly")
+    else:
+        raise
+
+if job is not None:
+    result = client.jobs.wait(job.file_id) if isinstance(job, PendingJob) else job
+    result.save("scan.docx")
+```
 
 ## Retries and timeouts
 
 Requests that are safe to repeat (reading a job, listing formats, reading credits, deleting files) are retried twice on connection
 errors and on 408, 429 and 5xx answers other than 501, with a short exponential backoff that honours `Retry-After` up
 to 60 seconds. Starting a conversion or an operation is retried only when the API refused it before starting (429 and
-503), so a file is never converted twice. That covers `TOO_MANY_JOBS_IN_FLIGHT`, the 429 the API sends while the key
-already has as many jobs running as it may: the library waits the `Retry-After` it gives, and once the retries run out
-the `RateLimitError`'s `limit` says which cap was reached. Each HTTP request may take 5 minutes.
+503), so a file is never converted twice. That covers `TOO_MANY_JOBS_IN_FLIGHT`, per-minute 429s, `CREDITS_UNAVAILABLE`,
+`UPLOAD_CHECKS_BUSY` and transient 503s: the library waits the `Retry-After` it gives (up to 60 seconds), and once
+retries run out — or immediately when `Retry-After` is longer, as with `MONTHLY_LIMIT_REACHED` — raises the matching
+error with `reason`, `limit` and `retry_after`. Each HTTP request may take 5 minutes.
 
 ```python
 client = Novitora(max_retries=4, timeout=60)

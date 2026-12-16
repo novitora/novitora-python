@@ -17,7 +17,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import Literal, Required, TypedDict
 
-API_SPEC_VERSION = "4.111.0"
+API_SPEC_VERSION = "4.115.0"
 """The version of the OpenAPI document this library was built from."""
 
 __all__ = ["API_SPEC_VERSION", "CompressImageOptions", "CompressPdfOptions", "ConversionOptions", "ConversionPair", "ConvertAcceptedResponse", "ConvertCompletedResponse", "ConvertFailedResponse", "CreditsResponse", "DeleteFilesResponse", "FormatsResponse", "ImagesToPdfOptions", "JobStatusResponse", "MergeOptions", "Notice", "OcrOptions", "OperationInfo", "OperationsResponse", "RemoveBackgroundOptions", "SignedUrlResponse", "SplitOptions", "UpscaleOptions", "WebhookDelivery", "WebhookDeliveryList", "WebhookEndpoint", "WebhookEndpointList", "WebhookEndpointWithSecret", "WebhookResendResponse"]
@@ -117,10 +117,16 @@ class ConversionOptions(TypedDict, total=False):
 
 
 class ConversionPair(TypedDict, total=False):
+    """One supported source -> target pair published by GET /v1/formats."""
+
     load: Literal["standard", "heavy", "gpu"]
+    """Which of the account's caps on jobs in flight the pair's job counts against."""
     options: List[str]
+    """Optional per-job option field names this pair accepts."""
     source: Required[str]
+    """Source file format extension, lower-case."""
     target: Required[str]
+    """Target file format extension, lower-case."""
 
 
 class ConvertAcceptedResponse(TypedDict, total=False):
@@ -181,6 +187,7 @@ class FormatsResponse(TypedDict, total=False):
     """Supported conversions"""
 
     conversions: Required[List[ConversionPair]]
+    """Supported (source, target) conversion pairs."""
 
 
 class ImagesToPdfOptions(TypedDict, total=False):

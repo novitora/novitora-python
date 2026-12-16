@@ -58,7 +58,7 @@ packages = ["src/novitora"]
 include = ["src/novitora", "README.md", "LICENSE", "NOTICE", "pyproject.toml"]
 
 [tool.novitora]
-ownership-notice = "Official Novitora client by Uptraff Ltd (MIT-licensed client code; Novitora API, service, and brand remain proprietary to Uptraff Ltd - https://novitora.com/terms)."
+ownership-notice = "Official Novitora client by Uptraff Ltd (MIT-licensed client software and documentation; Novitora API, service, and brand remain proprietary to Uptraff Ltd - https://novitora.com/terms)."
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
-# MIT applies to this client code only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).
+# MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
 """Generates src/novitora/_types.py from openapi/openapi.json.
 
 Usage:
@@ -198,9 +198,11 @@ def render(spec: dict) -> str:
     body = "\n\n\n".join(writer.classes[name] for name in sorted(writer.classes))
     manifest = json.loads(NOTICE_MANIFEST.read_text(encoding="utf-8"))
     notice = manifest["notice"]
-    spdx_header = "\n".join(
-        [f"# SPDX-License-Identifier: {notice['spdxLicense']}", *(f"# {line}" for line in notice["sourceHeaderLines"])]
-    )
+    spdx_lines = [
+        f"# SPDX-License-Identifier: {notice['spdxLicense']}",
+        *(f"# {line}" for line in notice["sourceHeaderLines"]),
+    ]
+    spdx_header = "\n".join(f"{line}  # noqa: E501" if len(line) > 120 else line for line in spdx_lines)
     header = (
         f"{spdx_header}\n"
         '"""Wire types of the Novitora API.\n\n'

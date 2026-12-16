@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
-# MIT applies to this client code only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).
+# MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
 """Checks or idempotently inserts canonical SPDX/copyright headers on Python and shell source files.
 
 Usage:
@@ -29,7 +29,7 @@ TARGET_DIRS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 
-def load_header_block() -> str:
+def load_header_lines() -> list[str]:
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     notice = manifest.get("notice") or {}
     spdx = notice.get("spdxLicense")
@@ -40,8 +40,17 @@ def load_header_block() -> str:
             file=sys.stderr,
         )
         sys.exit(1)
-    header_lines = [f"# SPDX-License-Identifier: {spdx}", *(f"# {line}" for line in lines)]
-    return "\n".join(header_lines)
+    return [f"SPDX-License-Identifier: {spdx}", *(str(line) for line in lines)]
+
+
+def expected_block_for(rel: str, raw_lines: list[str]) -> str:
+    rendered: list[str] = []
+    for line in raw_lines:
+        comment = f"# {line}"
+        if rel.endswith(".py") and len(comment) > 120:
+            comment = f"{comment}  # noqa: E501"
+        rendered.append(comment)
+    return "\n".join(rendered)
 
 
 def collect_files() -> list[str]:
@@ -67,6 +76,18 @@ def has_header_at_top(content: str, block: str) -> bool:
     return normalized.startswith(f"{block}\n") or normalized == block
 
 
+def strip_existing_header(rest: str) -> str:
+    if not rest.startswith("# SPDX-License-Identifier:"):
+        return rest
+    lines = rest.split("\n")
+    idx = 1
+    while idx < len(lines) and (
+        lines[idx].startswith("# Copyright (c) ") or lines[idx].startswith("# MIT applies to ")
+    ):
+        idx += 1
+    return "\n".join(lines[idx:])
+
+
 def insert_header(content: str, block: str) -> str:
     normalized = content.replace("\r\n", "\n")
     if normalized.startswith("#!"):
@@ -74,15 +95,19 @@ def insert_header(content: str, block: str) -> str:
         if nl == -1:
             return f"{normalized}\n{block}\n"
         shebang = normalized[: nl + 1]
-        rest = normalized[nl + 1 :]
+        rest = strip_existing_header(normalized[nl + 1 :])
         return f"{shebang}{block}\n{rest}"
-    separator = "\n" if normalized.startswith(("#", '"""', "'''")) else "\n\n"
-    return f"{block}{separator}{normalized}"
+    had_header = normalized.startswith("# SPDX-License-Identifier:")
+    rest = strip_existing_header(normalized)
+    if had_header:
+        return f"{block}\n{rest}"
+    separator = "\n" if rest.startswith(("#", '"""', "'''")) else "\n\n"
+    return f"{block}{separator}{rest}"
 
 
 def main() -> None:
     write_mode = "--write" in sys.argv[1:]
-    block = load_header_block()
+    raw_lines = load_header_lines()
     files = collect_files()
     missing: list[str] = []
     updated: list[str] = []
@@ -91,6 +116,7 @@ def main() -> None:
     for rel in files:
         path = ROOT / rel
         content = path.read_text(encoding="utf-8")
+        block = expected_block_for(rel, raw_lines)
         if has_header_at_top(content, block):
             continue
         if write_mode:

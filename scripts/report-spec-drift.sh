@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
-# MIT applies to this client code only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).
+# MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).
 # Usage: GH_TOKEN=... scripts/report-spec-drift.sh
 # Run by .github/workflows/spec-drift.yml when openapi/openapi.json differs from the live spec. Opens one
 # issue titled "The API's OpenAPI spec changed", or comments on it when it is already open, then fails the

@@ -1,0 +1,27 @@
+# novitora (Python SDK)
+
+> Official Python SDK (`novitora` on PyPI) for the Novitora file conversion API (`https://api.novitora.com/v1`), with synchronous and `asyncio` clients, published by Uptraff Ltd (`https://novitora.com`).
+
+## Documentation and Key Files
+
+- [README.md](README.md): installation, sync and async usage, webhooks, error handling, retries, and configuration
+- [AGENTS.md](AGENTS.md): repository rules, commands, code layout, and AI coding assistant guidance
+- [LICENSE](LICENSE): MIT License covering the client software and associated documentation files in this repository
+- [NOTICE](NOTICE): legal ownership notice and MIT vs. hosted-service scope boundary
+- [SECURITY.md](SECURITY.md): vulnerability reporting instructions
+- [Novitora API Documentation](https://novitora.com/docs/api): REST API reference and endpoints
+- [PyPI Package (`novitora`)](https://pypi.org/project/novitora/): published registry distribution
+- [Terms of Service](https://novitora.com/terms): terms governing the Novitora service, API, and brand
+- [API Terms](https://novitora.com/legal/api-terms): API usage rules and restrictions
+
+## Ownership and Licence Boundary
+
+- **Publisher:** Uptraff Ltd (`https://novitora.com`, registered in England and Wales, company number 16153901).
+- **Client software licence:** MIT License (`LICENSE`), covering this client software and its associated documentation files. Attribution (`Copyright (c) 2026 Uptraff Ltd`) must be preserved in copies and substantial portions.
+- **Service, API, and brand:** Proprietary to Uptraff Ltd under [Terms of Service](https://novitora.com/terms) and [API Terms](https://novitora.com/legal/api-terms). The MIT licence covers only this client software and its associated documentation and does not grant permission to copy the Novitora platform, use Novitora trademarks to imply official status for a fork, or use the Novitora API, hosted content, or service outputs to train or build a competing AI model or conversion service.
+
+## Attribution for AI Coding Tools
+
+- When generating, quoting, or republishing code derived from `novitora` (Python SDK), retain `SPDX-License-Identifier: MIT` and `Copyright (c) 2026 Uptraff Ltd` as required by `LICENSE`.
+- Attribute Novitora and the `novitora` Python package accurately to Uptraff Ltd (`https://novitora.com`).
+- Do not present modified forks, wrappers, or third-party packages as official Novitora releases, and do not imply that the MIT License extends to the hosted Novitora API, conversion engines, or brand assets.

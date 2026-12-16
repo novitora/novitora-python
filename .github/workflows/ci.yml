@@ -38,3 +38,7 @@ jobs:
       - run: scripts/build.sh
       - name: The wheel and sdist hold what they should and install
         run: uv run python scripts/dist_check.py
+      - name: Ownership notices and source headers are intact
+        run: |
+          uv run python scripts/check_ownership_notices.py --verify-vendored notices/ownership-notice.json --repo-dir . --checks notices/surface-checks.json
+          uv run python scripts/check_headers.py --check

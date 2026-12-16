@@ -4,7 +4,7 @@ dynamic = ["version"]
 description = "Official Python library for the Novitora file conversion API."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Uptraff Ltd", email = "api@novitora.com" }]
 requires-python = ">=3.10"
 dependencies = [
@@ -33,6 +33,8 @@ Documentation = "https://novitora.com/docs/api"
 Source = "https://github.com/novitora/novitora-python"
 Issues = "https://github.com/novitora/novitora-python/issues"
 Changelog = "https://github.com/novitora/novitora-python/releases"
+Terms = "https://novitora.com/terms"
+"API Terms" = "https://novitora.com/legal/api-terms"
 
 [dependency-groups]
 dev = [
@@ -53,7 +55,10 @@ path = "src/novitora/_version.py"
 packages = ["src/novitora"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/novitora", "README.md", "LICENSE", "pyproject.toml"]
+include = ["src/novitora", "README.md", "LICENSE", "NOTICE", "pyproject.toml"]
+
+[tool.novitora]
+ownership-notice = "Official Novitora client by Uptraff Ltd (MIT-licensed client software and documentation; Novitora API, service, and brand remain proprietary to Uptraff Ltd - https://novitora.com/terms)."
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

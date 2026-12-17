@@ -50,8 +50,9 @@ RESPONSES = {
 }
 # Operations the client wraps that answer with no body.
 NO_BODY = {("/v1/webhooks/{id}", "delete")}
-# Operations the client deliberately does not wrap.
-IGNORED = {("/v1/openapi.json", "get")}
+# Operations the client deliberately does not wrap: the API's own OpenAPI documents, the whole one and
+# the per-conversion slices of it.
+IGNORED = {("/v1/openapi.json", "get"), ("/v1/openapi/{source}/to/{target}", "get")}
 # POST /v1/operations/<name> answers exactly as a conversion does; operations.run() wraps every one whose name
 # it accepts (the client's _OPERATION pattern, repeated here), so any other name fails the run.
 OPERATION_PREFIX = "/v1/operations/"

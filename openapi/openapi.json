@@ -3,7 +3,7 @@
   "info": {
     "title": "Novitora API",
     "description": "Convert files with Novitora from your own code: send a file and the format you want, get a download link back. Documentation: https://novitora.com/docs/api",
-    "version": "4.115.0"
+    "version": "4.121.0"
   },
   "components": {
     "securitySchemes": {
@@ -599,11 +599,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `convert` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `convert` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -623,6 +623,7 @@
                     "reason": {
                       "type": "string",
                       "enum": [
+                        "INSUFFICIENT_SCOPE",
                         "KEY_HAS_NO_WALLET"
                       ],
                       "description": "The code to match on. It is left out when the refusal has none; the description above says when."
@@ -630,6 +631,31 @@
                     "limit": {
                       "type": "object",
                       "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        },
                         "wallet": {
                           "type": "string",
                           "enum": [
@@ -1140,6 +1166,72 @@
               }
             }
           },
+          "403": {
+            "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `read` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `read` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        }
+                      },
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "Unknown job id",
             "content": {
@@ -1171,7 +1263,7 @@
         "tags": [
           "v1 Public API"
         ],
-        "description": "Permanently deletes the stored input and result of the caller's completed conversion. Conversion metadata remains.",
+        "description": "Permanently deletes the stored input and result of the caller's completed conversion, and removes member-bound keys and list entries immediately.",
         "parameters": [
           {
             "schema": {
@@ -1244,6 +1336,72 @@
                     },
                     "limit": {
                       "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `files:delete` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `files:delete` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        }
+                      },
                       "additionalProperties": true,
                       "description": "The limit the request went over, on the refusals that name one."
                     }
@@ -1482,6 +1640,72 @@
               }
             }
           },
+          "403": {
+            "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `convert` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `convert` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        }
+                      },
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "The API does not convert this pair: `GET /v1/formats` lists the ones it does.",
             "content": {
@@ -1638,6 +1862,72 @@
                     },
                     "limit": {
                       "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `read` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `read` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        }
+                      },
                       "additionalProperties": true,
                       "description": "The limit the request went over, on the refusals that name one."
                     }
@@ -1803,6 +2093,142 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/v1/openapi/{source}/to/{target}": {
+      "get": {
+        "summary": "OpenAPI specification for one conversion, or every conversion to or from a format",
+        "tags": [
+          "v1 Public API"
+        ],
+        "description": "The part of `GET /v1/openapi.json` that one conversion needs: its own `POST /v1/convert/<source>/<target>` with only the fields that conversion takes, and `GET /v1/jobs/{fileId}` to poll a job that answers 202. Put `*` on one side for every conversion to a format (`*/to/pdf`) or from one (`pdf/to/*`). Needs no key, like `GET /v1/formats`. Each document changes only with an API release and may be cached for an hour.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\*|[A-Za-z0-9]{1,16})$"
+            },
+            "examples": {
+              "docx": {
+                "value": "docx"
+              },
+              "*": {
+                "value": "*"
+              },
+              "pdf": {
+                "value": "pdf"
+              }
+            },
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "description": "Source format (file extension without the dot), or `*` for every format that converts to `target`."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(\\*|[A-Za-z0-9]{1,16})$"
+            },
+            "examples": {
+              "pdf": {
+                "value": "pdf"
+              },
+              "*": {
+                "value": "*"
+              }
+            },
+            "in": "path",
+            "name": "target",
+            "required": true,
+            "description": "Target format, or `*` for every format `source` converts to."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An OpenAPI 3.0 document with one path for each conversion that matches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "An OpenAPI 3.0 document with one path for each conversion that matches.",
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A format that is not a file extension or `*`, or `*` on both sides: `GET /v1/openapi.json` describes every conversion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "A format that is not a file extension or `*`, or `*` on both sides: `GET /v1/openapi.json` describes every conversion.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "A code that stays the same, on the refusals that have one, such as URL_REFUSED or TOO_MANY_PAGES."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No conversion matches: `GET /v1/formats` lists the ones the API does.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "No conversion matches: `GET /v1/formats` lists the ones the API does.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "A code that stays the same, on the refusals that have one, such as URL_REFUSED or TOO_MANY_PAGES."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2133,11 +2559,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -2157,6 +2583,7 @@
                     "reason": {
                       "type": "string",
                       "enum": [
+                        "INSUFFICIENT_SCOPE",
                         "KEY_HAS_NO_WALLET"
                       ],
                       "description": "The code to match on. It is left out when the refusal has none; the description above says when."
@@ -2164,6 +2591,31 @@
                     "limit": {
                       "type": "object",
                       "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        },
                         "wallet": {
                           "type": "string",
                           "enum": [
@@ -2811,11 +3263,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -2835,6 +3287,7 @@
                     "reason": {
                       "type": "string",
                       "enum": [
+                        "INSUFFICIENT_SCOPE",
                         "KEY_HAS_NO_WALLET"
                       ],
                       "description": "The code to match on. It is left out when the refusal has none; the description above says when."
@@ -2842,6 +3295,31 @@
                     "limit": {
                       "type": "object",
                       "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        },
                         "wallet": {
                           "type": "string",
                           "enum": [
@@ -3469,11 +3947,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -3493,6 +3971,7 @@
                     "reason": {
                       "type": "string",
                       "enum": [
+                        "INSUFFICIENT_SCOPE",
                         "KEY_HAS_NO_WALLET"
                       ],
                       "description": "The code to match on. It is left out when the refusal has none; the description above says when."
@@ -3500,6 +3979,31 @@
                     "limit": {
                       "type": "object",
                       "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        },
                         "wallet": {
                           "type": "string",
                           "enum": [
@@ -4131,11 +4635,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -4155,6 +4659,7 @@
                     "reason": {
                       "type": "string",
                       "enum": [
+                        "INSUFFICIENT_SCOPE",
                         "KEY_HAS_NO_WALLET"
                       ],
                       "description": "The code to match on. It is left out when the refusal has none; the description above says when."
@@ -4162,6 +4667,31 @@
                     "limit": {
                       "type": "object",
                       "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        },
                         "wallet": {
                           "type": "string",
                           "enum": [
@@ -4805,11 +5335,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -4829,6 +5359,7 @@
                     "reason": {
                       "type": "string",
                       "enum": [
+                        "INSUFFICIENT_SCOPE",
                         "KEY_HAS_NO_WALLET"
                       ],
                       "description": "The code to match on. It is left out when the refusal has none; the description above says when."
@@ -4836,6 +5367,31 @@
                     "limit": {
                       "type": "object",
                       "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        },
                         "wallet": {
                           "type": "string",
                           "enum": [
@@ -5474,11 +6030,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -5498,6 +6054,7 @@
                     "reason": {
                       "type": "string",
                       "enum": [
+                        "INSUFFICIENT_SCOPE",
                         "KEY_HAS_NO_WALLET"
                       ],
                       "description": "The code to match on. It is left out when the refusal has none; the description above says when."
@@ -5505,6 +6062,31 @@
                     "limit": {
                       "type": "object",
                       "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        },
                         "wallet": {
                           "type": "string",
                           "enum": [
@@ -6123,11 +6705,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -6147,6 +6729,7 @@
                     "reason": {
                       "type": "string",
                       "enum": [
+                        "INSUFFICIENT_SCOPE",
                         "KEY_HAS_NO_WALLET"
                       ],
                       "description": "The code to match on. It is left out when the refusal has none; the description above says when."
@@ -6154,6 +6737,31 @@
                     "limit": {
                       "type": "object",
                       "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        },
                         "wallet": {
                           "type": "string",
                           "enum": [
@@ -6799,11 +7407,11 @@
             }
           },
           "403": {
-            "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+            "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "The key cannot start jobs. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
+                  "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet.",
                   "type": "object",
                   "properties": {
                     "statusCode": {
@@ -6823,6 +7431,7 @@
                     "reason": {
                       "type": "string",
                       "enum": [
+                        "INSUFFICIENT_SCOPE",
                         "KEY_HAS_NO_WALLET"
                       ],
                       "description": "The code to match on. It is left out when the refusal has none; the description above says when."
@@ -6830,6 +7439,31 @@
                     "limit": {
                       "type": "object",
                       "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        },
                         "wallet": {
                           "type": "string",
                           "enum": [
@@ -7404,6 +8038,72 @@
               }
             }
           },
+          "403": {
+            "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `webhooks` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `webhooks` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        }
+                      },
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "409": {
             "description": "The key already has 5 endpoints: `reason` WEBHOOK_ENDPOINT_LIMIT. Delete one first.",
             "content": {
@@ -7589,6 +8289,72 @@
                     },
                     "limit": {
                       "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `webhooks` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `webhooks` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        }
+                      },
                       "additionalProperties": true,
                       "description": "The limit the request went over, on the refusals that name one."
                     }
@@ -7807,6 +8573,72 @@
               }
             }
           },
+          "403": {
+            "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `webhooks` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `webhooks` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        }
+                      },
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "description": "Over the key's calls this minute. Wait the Retry-After header's seconds.",
             "headers": {
@@ -7980,6 +8812,72 @@
                     },
                     "limit": {
                       "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `webhooks` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `webhooks` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        }
+                      },
                       "additionalProperties": true,
                       "description": "The limit the request went over, on the refusals that name one."
                     }
@@ -8270,6 +9168,72 @@
                     },
                     "limit": {
                       "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `webhooks` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key may not make this call. `reason` INSUFFICIENT_SCOPE: the key does not have the `webhooks` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        }
+                      },
                       "additionalProperties": true,
                       "description": "The limit the request went over, on the refusals that name one."
                     }

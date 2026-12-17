@@ -17,7 +17,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import Literal, Required, TypedDict
 
-API_SPEC_VERSION = "4.115.0"
+API_SPEC_VERSION = "4.121.0"
 """The version of the OpenAPI document this library was built from."""
 
 __all__ = ["API_SPEC_VERSION", "CompressImageOptions", "CompressPdfOptions", "ConversionOptions", "ConversionPair", "ConvertAcceptedResponse", "ConvertCompletedResponse", "ConvertFailedResponse", "CreditsResponse", "DeleteFilesResponse", "FormatsResponse", "ImagesToPdfOptions", "JobStatusResponse", "MergeOptions", "Notice", "OcrOptions", "OperationInfo", "OperationsResponse", "RemoveBackgroundOptions", "SignedUrlResponse", "SplitOptions", "UpscaleOptions", "WebhookDelivery", "WebhookDeliveryList", "WebhookEndpoint", "WebhookEndpointList", "WebhookEndpointWithSecret", "WebhookResendResponse"]

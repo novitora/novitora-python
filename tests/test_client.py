@@ -713,7 +713,7 @@ def async_client_for(api: FakeAPI) -> AsyncNovitora:
 
 
 def test_the_types_come_from_the_live_spec_version() -> None:
-    assert novitora.API_SPEC_VERSION == "4.115.0"
+    assert novitora.API_SPEC_VERSION == "4.121.0"
 
 
 def test_convert_sends_file_url_instead_of_a_file_and_takes_the_format_from_the_address() -> None:

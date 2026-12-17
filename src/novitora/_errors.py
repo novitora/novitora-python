@@ -49,8 +49,8 @@ class APIError(NovitoraError):
     """Machine-readable code when an endpoint sends one in ``code``. Most ``/v1`` refusals send ``reason`` instead."""
     reason: Optional[str]
     """Machine-readable reason when the API sends one (``WALLET_EMPTY``, ``KEY_HAS_NO_WALLET``,
-    ``TOO_MANY_JOBS_IN_FLIGHT``, ``MONTHLY_LIMIT_REACHED``, ``CREDITS_UNAVAILABLE``, ``UPLOAD_CHECKS_BUSY``,
-    ``URL_UNREACHABLE``, ...)."""
+    ``INSUFFICIENT_SCOPE``, ``TOO_MANY_JOBS_IN_FLIGHT``, ``MONTHLY_LIMIT_REACHED``, ``CREDITS_UNAVAILABLE``,
+    ``UPLOAD_CHECKS_BUSY``, ``URL_UNREACHABLE``, ...)."""
     body: Union[Dict[str, Any], str, None]
     """The parsed JSON body, or the raw text when the body was not JSON."""
     response: httpx.Response
@@ -79,7 +79,8 @@ class APIError(NovitoraError):
     def limit(self) -> Optional[Dict[str, Any]]:
         """Structured limit or wallet details on refusals that name them, such as ``WALLET_EMPTY``
         (``{"wallet": "api", "needed": ..., "balance": ..., "topUpUrl": ...}``), ``KEY_HAS_NO_WALLET``
-        (``{"wallet": "api", "topUpUrl": ...}``) or ``TOO_MANY_JOBS_IN_FLIGHT``
+        (``{"wallet": "api", "topUpUrl": ...}``), ``INSUFFICIENT_SCOPE`` (``{"scope": ..., "granted": [...]}``) or
+        ``TOO_MANY_JOBS_IN_FLIGHT``
         (``{"load": ..., "jobsInFlight": ..., "maxJobsInFlight": ...}``)."""
         limit = self.body.get("limit") if isinstance(self.body, dict) else None
         return dict(cast(Dict[str, Any], limit)) if isinstance(limit, dict) else None
@@ -112,8 +113,12 @@ class PaymentRequiredError(APIError):
 
 
 class PermissionDeniedError(APIError):
-    """403: the key cannot start jobs.
+    """403: the key may not make this call.
 
+    - ``reason == "INSUFFICIENT_SCOPE"``: the key does not hold the scope the call needs (``read``, ``convert``,
+      ``operations``, ``files:delete`` or ``webhooks``). ``limit`` carries ``{"scope": ..., "granted": [...]}``: a team
+      member adds the scope to the key, or makes a key that has it, at https://novitora.com/account/api-keys. Nothing
+      was charged; retrying with the same key gets the same answer.
     - ``reason == "KEY_HAS_NO_WALLET"``: the key spends no API wallet, because it was made before API wallets, its
       maker left the team, or the team was deleted. ``limit`` carries ``{"wallet": "api", "topUpUrl": ...}``: make a
       new key as a current member of a team with an API wallet at ``limit["topUpUrl"]``. Answered only while API jobs

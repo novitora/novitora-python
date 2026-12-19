@@ -76,6 +76,15 @@ client.convert("photo.png", to="webp", options={"resizeWidth": 1200, "stripMetad
 
 `formats.list()` needs no API key.
 
+A GIF made from a video takes its frames a second from `frameRate` (1 to 30). A video converted to MP4, WebM, MKV
+or MOV keeps one sound track unless you pass `keepAllAudio`, and its text subtitles only with `keepSubtitles`:
+
+```python
+client.convert("clip.mp4", to="gif", options={"frameRate": 15}).save("clip.gif")
+
+client.convert("film.mkv", to="mp4", options={"keepAllAudio": True, "keepSubtitles": True}).save("film.mp4")
+```
+
 ### Long conversions
 
 By default `convert()` waits up to 30 minutes (`max_wait`, in seconds). You can also return as soon as the API has

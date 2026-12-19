@@ -23,6 +23,7 @@ from novitora import (
     AuthenticationError,
     ConflictError,
     ConversionFailedError,
+    ConversionOptions,
     InternalServerError,
     JobTimeoutError,
     NotFoundError,
@@ -112,6 +113,20 @@ def test_convert_returns_the_result_with_options_and_headers() -> None:
     assert b'name="resizeWidth"\r\n\r\n32' in body
     assert b'name="file"; filename="sample.png"' in body
     assert SAMPLE.read_bytes() in body
+
+
+def test_convert_sends_the_gif_frame_rate_and_the_video_track_switches_typed() -> None:
+    api = FakeAPI(ok(DONE), ok(DONE))
+    client = client_for(api)
+    gif: ConversionOptions = {"frameRate": 15}
+    video: ConversionOptions = {"keepAllAudio": True, "keepSubtitles": "false"}
+    client.convert(SAMPLE.read_bytes(), filename="clip.mp4", to="gif", options=gif)
+    client.convert(SAMPLE.read_bytes(), filename="film.mkv", to="mp4", options=video)
+    assert str(api.requests[0].url) == f"{BASE}/v1/convert/mp4/gif"
+    assert b'name="frameRate"\r\n\r\n15' in form_of(api.requests[0])
+    assert str(api.requests[1].url) == f"{BASE}/v1/convert/mkv/mp4"
+    assert b'name="keepAllAudio"\r\n\r\ntrue' in form_of(api.requests[1])
+    assert b'name="keepSubtitles"\r\n\r\nfalse' in form_of(api.requests[1])
 
 
 def test_convert_reads_a_path_and_takes_the_source_format_from_its_extension() -> None:
@@ -713,7 +728,7 @@ def async_client_for(api: FakeAPI) -> AsyncNovitora:
 
 
 def test_the_types_come_from_the_live_spec_version() -> None:
-    assert novitora.API_SPEC_VERSION == "4.121.0"
+    assert novitora.API_SPEC_VERSION == "4.150.0"
 
 
 def test_convert_sends_file_url_instead_of_a_file_and_takes_the_format_from_the_address() -> None:

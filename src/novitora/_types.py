@@ -17,7 +17,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import Literal, Required, TypedDict
 
-API_SPEC_VERSION = "4.121.0"
+API_SPEC_VERSION = "4.150.0"
 """The version of the OpenAPI document this library was built from."""
 
 __all__ = ["API_SPEC_VERSION", "CompressImageOptions", "CompressPdfOptions", "ConversionOptions", "ConversionPair", "ConvertAcceptedResponse", "ConvertCompletedResponse", "ConvertFailedResponse", "CreditsResponse", "DeleteFilesResponse", "FormatsResponse", "ImagesToPdfOptions", "JobStatusResponse", "MergeOptions", "Notice", "OcrOptions", "OperationInfo", "OperationsResponse", "RemoveBackgroundOptions", "SignedUrlResponse", "SplitOptions", "UpscaleOptions", "WebhookDelivery", "WebhookDeliveryList", "WebhookEndpoint", "WebhookEndpointList", "WebhookEndpointWithSecret", "WebhookResendResponse"]
@@ -59,13 +59,13 @@ class ConversionOptions(TypedDict, total=False):
     color: Literal["color", "greyscale", "blackwhite"]
     """Colorspace (pdf and html to an image only)."""
     colorMode: Literal["color", "bw"]
-    """Colour or black and white, color when not sent. Tracing to svg, ai or dxf only; GET /v1/formats lists the conversions that use it."""
+    """Colour or black and white, color when not sent. Tracing to svg, ai, dxf or dwg only; GET /v1/formats lists the conversions that use it."""
     colorPrecision: int
-    """Significant bits per RGB channel, 6 when not sent. Tracing to svg, ai or dxf only; GET /v1/formats lists the conversions that use it."""
+    """Significant bits per RGB channel, 6 when not sent. Tracing to svg, ai, dxf or dwg only; GET /v1/formats lists the conversions that use it."""
     compressionLevel: int
     """Image output quality, 90 when not sent (image conversions, and svg and eps to webp; GET /v1/formats lists the conversions that use it)."""
     cornerThreshold: float
-    """How sharp a turn counts as a corner, 60 when not sent. Tracing to svg, ai or dxf only; GET /v1/formats lists the conversions that use it."""
+    """How sharp a turn counts as a corner, 60 when not sent. Tracing to svg, ai, dxf or dwg only; GET /v1/formats lists the conversions that use it."""
     cropHeight: int
     """Height of the crop in pixels; sent with cropWidth."""
     cropWidth: int
@@ -75,15 +75,23 @@ class ConversionOptions(TypedDict, total=False):
     cropY: int
     """Top edge of the crop, in pixels of the picture as it plays. 0 when not sent."""
     curveFitting: float
-    """Curve tolerance; lower is more accurate. 0.2 when not sent. Tracing to svg, ai or dxf only; GET /v1/formats lists the conversions that use it."""
+    """Curve tolerance; lower is more accurate. 0.2 when not sent. Tracing to svg, ai, dxf or dwg only; GET /v1/formats lists the conversions that use it."""
     dpi: Literal["72", "150", "300", "600", "1200"]
     """Render DPI (pdf and html to an image only)."""
     endTime: float
     """Where the result ends, in seconds from the start of the file; after startTime. Past the file's end means its end."""
+    flip: Literal["horizontal", "vertical"]
+    """Flip Video only: horizontal or vertical."""
+    frameRate: int
+    """A GIF's frames a second, in place of the quality preset's (8, 10 or 15); never more than the video's own. GIF only, up to 30."""
     gradientStep: int
-    """Colour difference between gradient layers, 16 when not sent. Tracing to svg, ai or dxf only; GET /v1/formats lists the conversions that use it."""
+    """Colour difference between gradient layers, 16 when not sent. Tracing to svg, ai, dxf or dwg only; GET /v1/formats lists the conversions that use it."""
     icoSize: Literal[16, 24, 32, 48, 64, 72, 96, 128, 256]
     """The icon's size in pixels, worked out from the picture when not sent (png, jpg and jpeg to ico only)."""
+    keepAllAudio: Literal["true", "false"]
+    """Keep every sound track (up to 8), each in the target's audio codec, instead of one. Video to MP4, WebM, MKV and MOV."""
+    keepSubtitles: Literal["true", "false"]
+    """Keep the text subtitle tracks (up to 16) as soft subtitles: mov_text in MP4 and MOV, WebVTT in WebM, SubRip in MKV. Picture subtitles are left out. Video to MP4, WebM, MKV and MOV; not with speed."""
     maxFileSize: int
     """The size in KB a video should come in under (MP4 and WebM); sets the video bitrate, so not with videoBitrate."""
     pageNumbers: Literal["true", "false"]
@@ -91,13 +99,19 @@ class ConversionOptions(TypedDict, total=False):
     paperSize: Literal["a4", "letter", "a5"]
     """The PDF's paper size: a4, letter, a5. Default a4. Applies to a PDF only. E-book and comic to pdf only."""
     pixelDensity: int
-    """DPI an SVG is drawn at (svg to png, jpg, jpeg, webp and gif only). When not sent, JPG and JPEG are drawn at 300 and the others at the drawing's own size."""
+    """DPI an SVG is drawn at (svg to png, jpg, jpeg, webp, gif, avif, bmp, tiff and psd only). When not sent, JPG and JPEG are drawn at 300 and the others at the drawing's own size."""
     quality: Literal["low", "medium", "high"]
     """Audio/video quality preset (media conversions only)."""
+    resizeFit: Literal["fit", "fill", "stretch"]
+    """Resize Video only, with resizeWidth and resizeHeight: fit (black bars), fill (cut the overflow) or stretch."""
     resizeHeight: int
     """Resize height in px. Image conversions take 1 to 50000; video to MP4 or WebM takes 2 to 7680, and video to GIF 2 to 1280. GET /v1/formats lists the conversions that use it."""
+    resizeShortSide: int
+    """Resize Video only: pixels of the shorter side, portrait or landscape (1080p is 1080); the shape is kept."""
     resizeWidth: int
     """Resize width in px. Image conversions take 1 to 50000; video to MP4 or WebM takes 2 to 7680, and video to GIF 2 to 1280. GET /v1/formats lists the conversions that use it."""
+    rotate: Literal[90, 180, 270]
+    """Rotate Video only: degrees clockwise, 90, 180 or 270."""
     speed: float
     """Playback speed: 0.5 is half as fast, 2 twice as fast. The frame rate stays the source's."""
     startTime: float
@@ -109,7 +123,7 @@ class ConversionOptions(TypedDict, total=False):
     transparentColor: Optional[str]
     """Hex colour made transparent, such as #FFFFFF (svg to png only)."""
     turdSize: int
-    """Speckles up to this many pixels are dropped, 2 when not sent. Tracing to svg, ai or dxf only; GET /v1/formats lists the conversions that use it."""
+    """Speckles up to this many pixels are dropped, 2 when not sent. Tracing to svg, ai, dxf or dwg only; GET /v1/formats lists the conversions that use it."""
     videoBitrate: int
     """Video bitrate in kbps, in place of the quality preset's (MP4 and WebM)."""
     videoCodec: Literal["h264", "hevc", "av1", "vp9", "copy"]

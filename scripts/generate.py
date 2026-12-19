@@ -97,7 +97,10 @@ class Writer:
         if schema.get("nullable"):
             return f"Optional[{self.annotation({k: v for k, v in schema.items() if k != 'nullable'}, owner, prop)}]"
         if "enum" in schema:
-            return "Literal[" + ", ".join(json.dumps(v) for v in schema["enum"]) + "]"
+            literal = "Literal[" + ", ".join(json.dumps(v) for v in schema["enum"]) + "]"
+            # A form switch the API spells "true" or "false" also takes a bool, which the client sends as
+            # that same word, so a caller can write True as it does for the options the API types boolean.
+            return f"Union[bool, {literal}]" if sorted(schema["enum"]) == ["false", "true"] else literal
         kind = schema.get("type")
         if kind == "array":
             item = schema.get("items", {})
@@ -142,7 +145,7 @@ def form_of(operation: dict) -> dict:
     return operation["requestBody"]["content"]["multipart/form-data"]["schema"]
 
 
-TYPING_NAMES = ("Any", "Dict", "List", "Optional")
+TYPING_NAMES = ("Any", "Dict", "List", "Optional", "Union")
 
 
 def render(spec: dict) -> str:

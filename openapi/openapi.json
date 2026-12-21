@@ -3,7 +3,7 @@
   "info": {
     "title": "Novitora API",
     "description": "Convert files with Novitora from your own code: send a file and the format you want, get a download link back. Documentation: https://novitora.com/docs/api",
-    "version": "4.150.0"
+    "version": "4.157.1"
   },
   "components": {
     "securitySchemes": {
@@ -161,6 +161,21 @@
                       "false"
                     ]
                   },
+                  "language": {
+                    "type": "string",
+                    "description": "The language of the comic's lettering, read with OCR (Tesseract pack): eng, deu, fra, spa, ind, por, jpn, chi_sim, ita. Default eng. Applies to TXT and PDB only.",
+                    "enum": [
+                      "eng",
+                      "deu",
+                      "fra",
+                      "spa",
+                      "ind",
+                      "por",
+                      "jpn",
+                      "chi_sim",
+                      "ita"
+                    ]
+                  },
                   "videoCodec": {
                     "type": "string",
                     "enum": [
@@ -186,7 +201,7 @@
                     "type": "integer",
                     "minimum": 32,
                     "maximum": 320,
-                    "description": "Audio bitrate in kbps, in place of the quality preset's. Lossy audio targets and the sound of a video; not WAV, ALAC or GIF."
+                    "description": "Audio bitrate in kbps, in place of the quality preset's. Lossy audio targets and the sound of a video; not WAV, FLAC, AIFF, ALAC or GIF."
                   },
                   "videoBitrate": {
                     "type": "integer",
@@ -843,7 +858,7 @@
                       "example": "PDF_ENCRYPTED",
                       "x-failure-reasons": {
                         "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
-                        "NO_TEXT_FOUND": "This PDF contains no extractable text. If it is a scanned document, run OCR first.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
                         "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
                         "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
                         "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",
@@ -1142,7 +1157,7 @@
                       "example": "PDF_ENCRYPTED",
                       "x-failure-reasons": {
                         "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
-                        "NO_TEXT_FOUND": "This PDF contains no extractable text. If it is a scanned document, run OCR first.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
                         "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
                         "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
                         "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",
@@ -2854,7 +2869,7 @@
                       "example": "PDF_ENCRYPTED",
                       "x-failure-reasons": {
                         "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
-                        "NO_TEXT_FOUND": "This PDF contains no extractable text. If it is a scanned document, run OCR first.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
                         "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
                         "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
                         "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",
@@ -3598,7 +3613,7 @@
                       "example": "PDF_ENCRYPTED",
                       "x-failure-reasons": {
                         "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
-                        "NO_TEXT_FOUND": "This PDF contains no extractable text. If it is a scanned document, run OCR first.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
                         "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
                         "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
                         "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",
@@ -4322,7 +4337,7 @@
                       "example": "PDF_ENCRYPTED",
                       "x-failure-reasons": {
                         "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
-                        "NO_TEXT_FOUND": "This PDF contains no extractable text. If it is a scanned document, run OCR first.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
                         "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
                         "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
                         "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",
@@ -5050,7 +5065,7 @@
                       "example": "PDF_ENCRYPTED",
                       "x-failure-reasons": {
                         "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
-                        "NO_TEXT_FOUND": "This PDF contains no extractable text. If it is a scanned document, run OCR first.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
                         "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
                         "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
                         "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",
@@ -5790,7 +5805,7 @@
                       "example": "PDF_ENCRYPTED",
                       "x-failure-reasons": {
                         "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
-                        "NO_TEXT_FOUND": "This PDF contains no extractable text. If it is a scanned document, run OCR first.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
                         "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
                         "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
                         "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",
@@ -6525,7 +6540,7 @@
                       "example": "PDF_ENCRYPTED",
                       "x-failure-reasons": {
                         "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
-                        "NO_TEXT_FOUND": "This PDF contains no extractable text. If it is a scanned document, run OCR first.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
                         "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
                         "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
                         "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",
@@ -7240,7 +7255,7 @@
                       "example": "PDF_ENCRYPTED",
                       "x-failure-reasons": {
                         "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
-                        "NO_TEXT_FOUND": "This PDF contains no extractable text. If it is a scanned document, run OCR first.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
                         "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
                         "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
                         "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",
@@ -7982,7 +7997,7 @@
                       "example": "PDF_ENCRYPTED",
                       "x-failure-reasons": {
                         "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
-                        "NO_TEXT_FOUND": "This PDF contains no extractable text. If it is a scanned document, run OCR first.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
                         "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
                         "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
                         "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",

@@ -17,7 +17,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import Literal, Required, TypedDict
 
-API_SPEC_VERSION = "4.150.0"
+API_SPEC_VERSION = "4.157.1"
 """The version of the OpenAPI document this library was built from."""
 
 __all__ = ["API_SPEC_VERSION", "CompressImageOptions", "CompressPdfOptions", "ConversionOptions", "ConversionPair", "ConvertAcceptedResponse", "ConvertCompletedResponse", "ConvertFailedResponse", "CreditsResponse", "DeleteFilesResponse", "FormatsResponse", "ImagesToPdfOptions", "JobStatusResponse", "MergeOptions", "Notice", "OcrOptions", "OperationInfo", "OperationsResponse", "RemoveBackgroundOptions", "SignedUrlResponse", "SplitOptions", "UpscaleOptions", "WebhookDelivery", "WebhookDeliveryList", "WebhookEndpoint", "WebhookEndpointList", "WebhookEndpointWithSecret", "WebhookResendResponse"]
@@ -51,7 +51,7 @@ class ConversionOptions(TypedDict, total=False):
     """Per-conversion options, named as the API names them. Which ones a pair takes is listed by formats.list(); the API refuses an option a pair does not take."""
 
     audioBitrate: int
-    """Audio bitrate in kbps, in place of the quality preset's. Lossy audio targets and the sound of a video; not WAV, ALAC or GIF."""
+    """Audio bitrate in kbps, in place of the quality preset's. Lossy audio targets and the sound of a video; not WAV, FLAC, AIFF, ALAC or GIF."""
     audioCodec: Literal["aac", "mp3", "opus", "alac"]
     """Audio codec. To MP4: aac (default), mp3 or opus; to M4A: aac (default) or alac (lossless)."""
     autoOrient: bool
@@ -92,6 +92,8 @@ class ConversionOptions(TypedDict, total=False):
     """Keep every sound track (up to 8), each in the target's audio codec, instead of one. Video to MP4, WebM, MKV and MOV."""
     keepSubtitles: Union[bool, Literal["true", "false"]]
     """Keep the text subtitle tracks (up to 16) as soft subtitles: mov_text in MP4 and MOV, WebVTT in WebM, SubRip in MKV. Picture subtitles are left out. Video to MP4, WebM, MKV and MOV; not with speed."""
+    language: Literal["eng", "deu", "fra", "spa", "ind", "por", "jpn", "chi_sim", "ita"]
+    """The language of the comic's lettering, read with OCR (Tesseract pack): eng, deu, fra, spa, ind, por, jpn, chi_sim, ita. Default eng. Applies to TXT and PDB only."""
     maxFileSize: int
     """The size in KB a video should come in under (MP4 and WebM); sets the video bitrate, so not with videoBitrate."""
     pageNumbers: Union[bool, Literal["true", "false"]]

@@ -43,6 +43,7 @@ RESPONSES = {
     ("/v1/formats", "get", "200"): "FormatsResponse",
     ("/v1/sign", "get", "200"): "SignedUrlResponse",
     ("/v1/operations", "get", "200"): "OperationsResponse",
+    ("/v1/operations/remove-metadata", "post", "200"): "RemoveMetadataResponse",
     ("/v1/webhooks", "post", "201"): "WebhookEndpointWithSecret",
     ("/v1/webhooks", "get", "200"): "WebhookEndpointList",
     ("/v1/webhooks/deliveries", "get", "200"): "WebhookDeliveryList",
@@ -53,8 +54,9 @@ NO_BODY = {("/v1/webhooks/{id}", "delete")}
 # Operations the client deliberately does not wrap: the API's own OpenAPI documents, the whole one and
 # the per-conversion slices of it.
 IGNORED = {("/v1/openapi.json", "get"), ("/v1/openapi/{source}/to/{target}", "get")}
-# POST /v1/operations/<name> answers exactly as a conversion does; operations.run() wraps every one whose name
-# it accepts (the client's _OPERATION pattern, repeated here), so any other name fails the run.
+# POST /v1/operations/<name> answers as a conversion does, unless RESPONSES names its own answer; operations.run()
+# wraps every one whose name it accepts (the client's _OPERATION pattern, repeated here), so any other name fails
+# the run.
 OPERATION_PREFIX = "/v1/operations/"
 OPERATION_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 CONVERT = "/v1/convert/{source}/{target}"
@@ -65,6 +67,12 @@ NESTED = {
     ("ConvertCompletedResponse", "notice"): "Notice",
     ("ConvertAcceptedResponse", "notice"): "Notice",
     ("FormatsResponse", "conversions"): "ConversionPair",
+    ("JobStatusResponse", "data"): "MetadataReport",
+    ("RemoveMetadataResponse", "data"): "MetadataReport",
+    ("RemoveMetadataResponse", "notice"): "Notice",
+    ("MetadataReport", "removed"): "MetadataDetails",
+    ("MetadataReport", "left"): "MetadataDetails",
+    ("MetadataDetails", "fields"): "MetadataField",
     ("OperationsResponse", "operations"): "OperationInfo",
     ("WebhookEndpointList", "data"): "WebhookEndpoint",
     ("WebhookDeliveryList", "data"): "WebhookDelivery",
@@ -162,6 +170,11 @@ def render(spec: dict) -> str:
                     fail(f"POST {path} is not an operation name operations.run() accepts; wrap it in the client.")
                 operation_forms[name] = form_of(operation)
                 for status, response in operation.get("responses", {}).items():
+                    if (path, method, status) in RESPONSES:
+                        seen.add((path, method))
+                        schema = response["content"]["application/json"]["schema"]
+                        writer.typed_dict(RESPONSES[(path, method, status)], schema)
+                        continue
                     if (CONVERT, "post", status) in RESPONSES and response != spec["paths"][CONVERT]["post"][
                         "responses"
                     ].get(status):

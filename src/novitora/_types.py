@@ -17,10 +17,10 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import Literal, Required, TypedDict
 
-API_SPEC_VERSION = "4.157.1"
+API_SPEC_VERSION = "4.160.0"
 """The version of the OpenAPI document this library was built from."""
 
-__all__ = ["API_SPEC_VERSION", "CompressImageOptions", "CompressPdfOptions", "ConversionOptions", "ConversionPair", "ConvertAcceptedResponse", "ConvertCompletedResponse", "ConvertFailedResponse", "CreditsResponse", "DeleteFilesResponse", "FormatsResponse", "ImagesToPdfOptions", "JobStatusResponse", "MergeOptions", "Notice", "OcrOptions", "OperationInfo", "OperationsResponse", "RemoveBackgroundOptions", "SignedUrlResponse", "SplitOptions", "UpscaleOptions", "WebhookDelivery", "WebhookDeliveryList", "WebhookEndpoint", "WebhookEndpointList", "WebhookEndpointWithSecret", "WebhookResendResponse"]
+__all__ = ["API_SPEC_VERSION", "CompressImageOptions", "CompressPdfOptions", "ConversionOptions", "ConversionPair", "ConvertAcceptedResponse", "ConvertCompletedResponse", "ConvertFailedResponse", "CreditsResponse", "DeleteFilesResponse", "FormatsResponse", "ImagesToPdfOptions", "JobStatusResponse", "MergeOptions", "MetadataDetails", "MetadataField", "MetadataReport", "Notice", "OcrOptions", "OperationInfo", "OperationsResponse", "RemoveBackgroundOptions", "RemoveMetadataOptions", "RemoveMetadataResponse", "SignedUrlResponse", "SplitOptions", "UpscaleOptions", "WebhookDelivery", "WebhookDeliveryList", "WebhookEndpoint", "WebhookEndpointList", "WebhookEndpointWithSecret", "WebhookResendResponse"]
 
 
 class CompressImageOptions(TypedDict, total=False):
@@ -214,6 +214,8 @@ class ImagesToPdfOptions(TypedDict, total=False):
 class JobStatusResponse(TypedDict, total=False):
     """Job status"""
 
+    data: MetadataReport
+    """What `remove-metadata` took out and what it left, measured by reading the picture before and after. It is kept with the job and deleted with its files. Left out in the rare case the picture was cleaned but could not be read again."""
     downloadLink: str
     fileId: str
     fileName: str
@@ -230,6 +232,39 @@ class MergeOptions(TypedDict, total=False):
 
     order: str
     """The order to merge the files in, each named once by the position it was uploaded in: `3,1,2` puts the third file first. An order that repeats a position, skips one or has no 1 answers 400; one that names more or fewer positions than the files sent is ignored, and the files are merged in the order they were sent."""
+
+
+class MetadataDetails(TypedDict, total=False):
+    count: Required[int]
+    """How many details of this kind there were."""
+    fields: Required[List[MetadataField]]
+    """The details, at most 60 of a kind."""
+    kind: Required[str]
+    """What the details are about: `location`, `author`, `camera`, `dates`, `description`, `software`, `content_credentials`, `embedded_media`, `color_profile`, `orientation`, `resolution`, `technical`. A later release may add one."""
+
+
+class MetadataField(TypedDict, total=False):
+    label: Required[str]
+    """The tag's name in words."""
+    name: Required[str]
+    """The tag's name."""
+    value: Required[str]
+    """Its value as text (at most 300 characters), or its size for a picture or a block of data."""
+
+
+class MetadataReport(TypedDict, total=False):
+    """What `remove-metadata` took out and what it left, measured by reading the picture before and after. It is kept with the job and deleted with its files. Left out in the rare case the picture was cleaned but could not be read again."""
+
+    left: Required[List[MetadataDetails]]
+    """The details the clean picture still holds, such as its colour profile, which keeps its colours right."""
+    removed: Required[List[MetadataDetails]]
+    """The details the picture held that the clean one does not, by kind. Empty when it held none."""
+    sha256_after: Required[str]
+    """The SHA-256 of the clean picture."""
+    sha256_before: Required[str]
+    """The SHA-256 of the picture sent."""
+    truncated: Required[bool]
+    """True when fields were left out or a value was cut to keep the answer short; each `count` is still the whole number."""
 
 
 class Notice(TypedDict, total=False):
@@ -271,6 +306,26 @@ class OperationsResponse(TypedDict, total=False):
 class RemoveBackgroundOptions(TypedDict, total=False):
     """Options of the remove-background operation, for operations.run("remove-background", options=...)."""
 
+
+
+class RemoveMetadataOptions(TypedDict, total=False):
+    """Options of the remove-metadata operation, for operations.run("remove-metadata", options=...)."""
+
+
+
+class RemoveMetadataResponse(TypedDict, total=False):
+    """The job finished within the sync window"""
+
+    data: MetadataReport
+    """What `remove-metadata` took out and what it left, measured by reading the picture before and after. It is kept with the job and deleted with its files. Left out in the rare case the picture was cleaned but could not be read again."""
+    downloadLink: Required[str]
+    """Time-limited (1h) download URL."""
+    fileId: Required[str]
+    fileName: str
+    notice: Notice
+    """Present when the file was accepted with a warning the user should see: part of it is damaged, and the converted file will be missing what was there. If the conversion fails anyway, the job's failure is what to show."""
+    status: Required[str]
+    statusCode: Required[int]
 
 
 class SignedUrlResponse(TypedDict, total=False):

@@ -35,6 +35,7 @@ from ._types import (
     DeleteFilesResponse,
     FormatsResponse,
     JobStatusResponse,
+    MetadataReport,
     Notice,
     OperationInfo,
     SignedUrlResponse,
@@ -440,6 +441,8 @@ class _ConversionBase:
         """A time-limited (1 hour) link to the converted file. It needs no API key."""
         self.notice: Optional[Notice] = data.get("notice")
         """A warning about the input, such as a damaged slide the result is missing."""
+        self.data: Optional[MetadataReport] = data.get("data")
+        """What ``remove-metadata`` took out and what it left; other jobs have none."""
         self.request_id = request_id
 
     def to_dict(self) -> Dict[str, Any]:
@@ -451,6 +454,8 @@ class _ConversionBase:
         }
         if self.notice:
             out["notice"] = dict(self.notice)
+        if self.data:
+            out["data"] = dict(self.data)
         return out
 
     def __repr__(self) -> str:
@@ -651,7 +656,10 @@ def _webhook_body(url: str, events: Union[str, Sequence[str], None], description
 
 
 class Operations:
-    """Merging, splitting, OCR, compressing and images to PDF. ``list()`` names them and their options."""
+    """Merging, splitting, OCR, compressing, images to PDF, removing metadata.
+
+    ``list()`` names them and their options.
+    """
 
     def __init__(self, client: Novitora) -> None:
         self._client = client

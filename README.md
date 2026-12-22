@@ -135,14 +135,20 @@ address), `URL_UNREACHABLE`, `URL_HTTP_ERROR`, `URL_WRONG_TYPE`, `URL_TIMEOUT`, 
 
 ### Other operations
 
-Merging PDFs, splitting one, OCR, compressing a PDF or an image and turning images into a PDF are operations. List
-them and their options, then run one:
+Merging PDFs, splitting one, OCR, compressing a PDF or an image, turning images into a PDF and removing a photo's
+metadata are operations. List them and their options, then run one:
 
 ```python
 client.operations.list()  # needs no API key
 
 client.operations.run("merge", files=["cover.pdf", "report.pdf"]).save("merged.pdf")
 client.operations.run("ocr", file="scan.png", options={"language": "deu"}).save("scan.pdf")
+
+photo = client.operations.run("remove-metadata", file="photo.jpg")
+photo.save("clean.jpg")
+if photo.data:
+    print(photo.data["removed"])  # what came out: the location, camera, author, dates and more, with their values
+    print(photo.data["left"])  # what is still in the file, such as its colour profile
 ```
 
 Name bytes or a stream in `files` as `(filename, file)`. `run()` waits like `convert()`, takes the same `wait`

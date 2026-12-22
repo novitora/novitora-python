@@ -728,7 +728,7 @@ def async_client_for(api: FakeAPI) -> AsyncNovitora:
 
 
 def test_the_types_come_from_the_live_spec_version() -> None:
-    assert novitora.API_SPEC_VERSION == "4.157.1"
+    assert novitora.API_SPEC_VERSION == "4.160.0"
 
 
 def test_convert_sends_file_url_instead_of_a_file_and_takes_the_format_from_the_address() -> None:
@@ -868,6 +868,16 @@ def test_operations_run_merges_files_in_order_and_waits() -> None:
     assert b'name="order"\r\n\r\n2,1' in body
     assert body.index(b'name="order"') < body.index(b'name="files"')
     assert api.requests[1].url.path == "/v1/jobs/m1"
+
+
+def test_remove_metadata_hands_back_its_report_at_once_or_after_a_wait() -> None:
+    field = {"name": "GPSPosition", "label": "GPS Position", "value": "51.5 N, 0.1 W"}
+    report = {"removed": [{"kind": "location", "count": 1, "fields": [field]}], "left": [], "truncated": False}
+    accepted = {"statusCode": 202, "status": "processing", "fileId": "f1", "statusUrl": "/v1/jobs/f1"}
+    for replies in ([ok({**DONE, "data": report})], [ok(accepted, 202), ok({**DONE, "data": report})]):
+        clean = client_for(FakeAPI(*replies)).operations.run("remove-metadata", file=SAMPLE, poll_interval=0)
+        assert clean.data == report
+        assert clean.to_dict()["data"] == report
 
 
 def test_operations_run_sends_one_file_as_file_and_reads_a_failure_like_convert() -> None:

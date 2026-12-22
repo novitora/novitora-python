@@ -3,7 +3,7 @@
   "info": {
     "title": "Novitora API",
     "description": "Convert files with Novitora from your own code: send a file and the format you want, get a download link back. Documentation: https://novitora.com/docs/api",
-    "version": "4.157.1"
+    "version": "4.160.0"
   },
   "components": {
     "securitySchemes": {
@@ -1145,6 +1145,137 @@
                     },
                     "downloadLink": {
                       "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "What `remove-metadata` took out and what it left, measured by reading the picture before and after. It is kept with the job and deleted with its files. Left out in the rare case the picture was cleaned but could not be read again.",
+                      "properties": {
+                        "removed": {
+                          "type": "array",
+                          "description": "The details the picture held that the clean one does not, by kind. Empty when it held none.",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "description": "What the details are about: `location`, `author`, `camera`, `dates`, `description`, `software`, `content_credentials`, `embedded_media`, `color_profile`, `orientation`, `resolution`, `technical`. A later release may add one.",
+                                "example": "location"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "description": "How many details of this kind there were.",
+                                "example": 4
+                              },
+                              "fields": {
+                                "type": "array",
+                                "description": "The details, at most 60 of a kind.",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "description": "The tag's name.",
+                                      "example": "GPSPosition"
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "The tag's name in words.",
+                                      "example": "GPS Position"
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "description": "Its value as text (at most 300 characters), or its size for a picture or a block of data.",
+                                      "example": "51.556000 N, 0.165000 W"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "label",
+                                    "value"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "count",
+                              "fields"
+                            ]
+                          }
+                        },
+                        "left": {
+                          "type": "array",
+                          "description": "The details the clean picture still holds, such as its colour profile, which keeps its colours right.",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "description": "What the details are about: `location`, `author`, `camera`, `dates`, `description`, `software`, `content_credentials`, `embedded_media`, `color_profile`, `orientation`, `resolution`, `technical`. A later release may add one.",
+                                "example": "location"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "description": "How many details of this kind there were.",
+                                "example": 4
+                              },
+                              "fields": {
+                                "type": "array",
+                                "description": "The details, at most 60 of a kind.",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "description": "The tag's name.",
+                                      "example": "GPSPosition"
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "The tag's name in words.",
+                                      "example": "GPS Position"
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "description": "Its value as text (at most 300 characters), or its size for a picture or a block of data.",
+                                      "example": "51.556000 N, 0.165000 W"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "label",
+                                    "value"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "count",
+                              "fields"
+                            ]
+                          }
+                        },
+                        "sha256_before": {
+                          "type": "string",
+                          "description": "The SHA-256 of the picture sent."
+                        },
+                        "sha256_after": {
+                          "type": "string",
+                          "description": "The SHA-256 of the clean picture."
+                        },
+                        "truncated": {
+                          "type": "boolean",
+                          "description": "True when fields were left out or a value was cut to keep the answer short; each `count` is still the whole number."
+                        }
+                      },
+                      "required": [
+                        "removed",
+                        "left",
+                        "sha256_before",
+                        "sha256_after",
+                        "truncated"
+                      ]
                     },
                     "message": {
                       "type": "string",
@@ -7606,6 +7737,852 @@
                       "required": [
                         "code",
                         "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "status",
+                    "fileId",
+                    "downloadLink"
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Still processing — poll the statusUrl",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Still processing — poll the statusUrl",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "example": 202
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "processing"
+                    },
+                    "fileId": {
+                      "type": "string"
+                    },
+                    "statusUrl": {
+                      "type": "string",
+                      "description": "Where to check the job: the path `/v1/jobs/{fileId}` on the API's own host, not a full URL. A job started with a signed URL gets a signed path, which works without a key for an hour."
+                    },
+                    "notice": {
+                      "type": "object",
+                      "description": "Present when the file was accepted with a warning the user should see: part of it is damaged, and the converted file will be missing what was there. If the conversion fails anyway, the job's failure is what to show.",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Machine-readable warning code: DAMAGED_SPREADSHEET, DAMAGED_DOCUMENT or DAMAGED_PRESENTATION.",
+                          "example": "DAMAGED_PRESENTATION"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Warning to show the user, naming what is damaged.",
+                          "example": "Slide 2 of this presentation is damaged and could not be read, so it may come out blank or with parts missing in the converted file. Check it against the original before you rely on it."
+                        },
+                        "slides": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "description": "DAMAGED_PRESENTATION only: the damaged slides' numbers in the order the deck shows them, when they could be told.",
+                          "example": [
+                            2
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "status",
+                    "fileId",
+                    "statusUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request cannot be run as sent: not `multipart/form-data`, no file, a file that is not what its name says, or an option out of range (on a conversion, also an audio or video option it does not take). `message` says what to fix.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The request cannot be run as sent: not `multipart/form-data`, no file, a file that is not what its name says, or an option out of range (on a conversion, also an audio or video option it does not take). `message` says what to fix.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "A code that stays the same, on the refusals that have one, such as URL_REFUSED or TOO_MANY_PAGES."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No `x-api-key`, a key that is wrong or revoked, or a signed URL that expired or was changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "No `x-api-key`, a key that is wrong or revoked, or a signed URL that expired or was changed.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "A code that stays the same, on the refusals that have one, such as URL_REFUSED or TOO_MANY_PAGES."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The job cannot be paid for, so it is refused before it starts and nothing is charged. `reason` WALLET_EMPTY: the key's API wallet does not have enough credits left for it. `limit.needed` is what a job needs to start, `limit.balance` what the wallet has left and `limit.topUpUrl` where to add credits; add them and send the job again. Answered only while API jobs are paid for from the API wallet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The job cannot be paid for, so it is refused before it starts and nothing is charged. `reason` WALLET_EMPTY: the key's API wallet does not have enough credits left for it. `limit.needed` is what a job needs to start, `limit.balance` what the wallet has left and `limit.topUpUrl` where to add credits; add them and send the job again. Answered only while API jobs are paid for from the API wallet.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "WALLET_EMPTY"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "wallet": {
+                          "type": "string",
+                          "enum": [
+                            "api"
+                          ],
+                          "description": "The wallet the job is paid from: the API wallet of the key's account."
+                        },
+                        "needed": {
+                          "type": "integer",
+                          "description": "The fewest credits a job needs to start."
+                        },
+                        "balance": {
+                          "type": "integer",
+                          "description": "The credits left in the wallet."
+                        },
+                        "topUpUrl": {
+                          "type": "string",
+                          "description": "The account page where an admin adds credits and makes keys."
+                        }
+                      },
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet. `reason` IP_NOT_ALLOWED: the key has an IP allow-list and the call came from an address that is not on it; `message` names the address the API saw. The key's owner edits the list on the account page (https://novitora.com/account/api-keys), and a change applies within a minute. A key without a list works from any address. Signed URLs are not checked against the list: the call that makes one (`GET /v1/sign`) is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The key cannot start this job. `reason` INSUFFICIENT_SCOPE: the key does not have the `operations` scope this call needs (`limit.scope`; `limit.granted` lists the scopes it has). Nothing is counted or charged. A team member adds the scope to the key, or makes a key that has it, at novitora.com/account/api-keys. `reason` KEY_HAS_NO_WALLET: the key spends no API wallet, because it was made before API wallets, its maker left the team, or the team was deleted. Make a new key as a current member of a team with an API wallet at `limit.topUpUrl`. Answered only while API jobs are paid for from the API wallet. `reason` IP_NOT_ALLOWED: the key has an IP allow-list and the call came from an address that is not on it; `message` names the address the API saw. The key's owner edits the list on the account page (https://novitora.com/account/api-keys), and a change applies within a minute. A key without a list works from any address. Signed URLs are not checked against the list: the call that makes one (`GET /v1/sign`) is.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "INSUFFICIENT_SCOPE",
+                        "KEY_HAS_NO_WALLET",
+                        "IP_NOT_ALLOWED"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "convert",
+                            "operations",
+                            "files:delete",
+                            "webhooks"
+                          ],
+                          "description": "The scope this call needs."
+                        },
+                        "granted": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "convert",
+                              "operations",
+                              "files:delete",
+                              "webhooks"
+                            ]
+                          },
+                          "description": "The scopes the key holds."
+                        },
+                        "wallet": {
+                          "type": "string",
+                          "enum": [
+                            "api"
+                          ],
+                          "description": "The wallet the job is paid from: the API wallet of the key's account."
+                        },
+                        "topUpUrl": {
+                          "type": "string",
+                          "description": "The account page where an admin adds credits and makes keys."
+                        }
+                      },
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The path names no operation the API runs now, such as one it has stopped offering: `GET /v1/operations` lists the ones it does.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The path names no operation the API runs now, such as one it has stopped offering: `GET /v1/operations` lists the ones it does.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "A code that stays the same, on the refusals that have one, such as URL_REFUSED or TOO_MANY_PAGES."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request is too large. A request over 100 MB is refused before it reaches the API, with an HTML page rather than JSON, and some HTTP/2 clients see the stream reset instead: check the size before sending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The request is too large. A request over 100 MB is refused before it reaches the API, with an HTML page rather than JSON, and some HTTP/2 clients see the stream reset instead: check the size before sending.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "A code that stays the same, on the refusals that have one, such as URL_REFUSED or TOO_MANY_PAGES."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The job failed: `reason` and `message` say why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The job failed: `reason` and `message` say why",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "example": 422
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "failed"
+                    },
+                    "fileId": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What went wrong, in words to show a person: the reason's message, or \"Conversion failed\" when the job has no reason.",
+                      "example": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Why the job failed, when the converter recorded a reason: a code that stays the same, to act on, while `message` may be reworded. `x-failure-reasons` lists every reason with its message. A reason may be added, so treat one you do not know as a plain failure and show `message`.",
+                      "example": "PDF_ENCRYPTED",
+                      "x-failure-reasons": {
+                        "NO_IMAGES_FOUND": "This PDF contains no embedded images to extract.",
+                        "NO_TEXT_FOUND": "This file contains no extractable text. If it is a scanned PDF, run OCR first; a comic's pages were read with OCR and held no words.",
+                        "PDF_ENCRYPTED": "This PDF needs its password to open. Unlock it first with our Unlock PDF tool, or enter the password if the tool asks for one, then try again.",
+                        "BAD_PASSWORD": "The password does not open this PDF. Check it and try again.",
+                        "BAD_PDF": "This PDF appears to be damaged and could not be opened. Try our Repair PDF tool first, then convert the repaired copy.",
+                        "PDF_SIGNED": "This PDF is digitally signed, and changing it would break the signature, so we left it as it is. Use a copy without the signature instead.",
+                        "NO_TRANSACTIONS_FOUND": "We couldn't find a transaction table in this PDF. Please upload a complete bank statement rather than a summary page or letter.",
+                        "RECONCILIATION_FAILED": "The transactions in this statement don't add up against its own running balance, so we won't produce a spreadsheet that could contain wrong numbers. This can happen with edited, partial or inconsistent statements.",
+                        "BAD_INPUT": "This file could not be read as a PDF bank statement. Check that it is a complete PDF, then try again.",
+                        "SCAN_NOT_VERIFIABLE": "This statement is a scanned image. We ran text recognition on it, but the recovered numbers could not be verified against the statement's own balances, so we won't produce a spreadsheet that could be wrong. A PDF downloaded from your online banking will convert reliably.",
+                        "CROP_TOO_LARGE": "The crop margins remove the entire page. Reduce the margins and try again.",
+                        "SERVICE_UNAVAILABLE": "The conversion service was briefly unavailable. Please try again in a moment.",
+                        "EMPTY_CONVERSION_OUTPUT": "Conversion produced an empty file, so nothing was delivered — the source is most likely not valid. Check that it opens correctly and try again.",
+                        "DOCUMENT_TOO_COMPLEX": "This document is too complex to convert — it expands far beyond what this tool can process. Try splitting it or simplifying it, then convert again.",
+                        "PDFA1_TOO_MUCH_TRANSPARENCY": "This PDF uses too much transparency (shadows, tints, see-through images) for PDF/A-1, which does not allow it. Choose PDF/A-2, which keeps transparency, and convert again.",
+                        "PDFX_TOO_MUCH_TRANSPARENCY": "This PDF uses too much transparency (shadows, tints, see-through images) for PDF/X-1a and PDF/X-3, which do not allow it. Choose PDF/X-4, which keeps transparency, and convert again.",
+                        "OUTPUT_DIMENSION_MISMATCH": "The result did not match your image's dimensions, so we did not deliver it. Please try again, or use a different version of the photo.",
+                        "SERVICE_REQUEST_REJECTED": "The conversion service rejected this request. Please try again, and contact us if it keeps happening.",
+                        "GENERATION_REFUSED": "The AI declined to make this clip. Try a different prompt or photo. Photos of children and of some well-known people can't be used.",
+                        "AI_BUDGET_REACHED": "AI clips are paused until the first of the month (UTC). Nothing was counted.",
+                        "AUDIO_TOO_LONG": "Audio is longer than the limit: 30 minutes on the free plan, 2 hours on a paid plan. Trim the file and try again.",
+                        "AUDIO_OUTPUT_TOO_LARGE": "Converted audio must be under 2 GiB. Trim or split the recording.",
+                        "BAD_AUDIO": "This file could not be read as audio. Check that it plays locally and try a common format like MP3, WAV or MP4.",
+                        "NO_AUDIO_TRACK": "This video has no audio track, so there is no sound to transcribe or save. Choose a file with sound.",
+                        "NO_VIDEO_TRACK": "This file has no video track, so there is no picture to convert. Choose a video file.",
+                        "TEXT_TOO_LONG": "Document text is longer than the limit: 20,000 characters on the free plan, 100,000 on a paid plan. Split the file and try again.",
+                        "TOO_MANY_PAGES": "PDF to DWG and PDF to DXF take up to 150 pages per file. Split the PDF and convert the parts.",
+                        "TOO_MANY_ROWS": "This CSV has more than 1,048,576 rows, the most a spreadsheet sheet can hold, so we didn't convert it. Split the file into smaller parts and try again.",
+                        "XLS_SHEET_TOO_LARGE": "This spreadsheet has more rows or columns than an Excel 97-2003 (XLS) sheet can hold: 65,536 rows and 256 columns. Convert it to XLSX instead, or split the sheet.",
+                        "PAGE_TOO_LARGE": "The pages in this file are too large to read: they were scanned at a very high resolution or are very large drawings. Scan them again at 300 dpi or less and try again.",
+                        "BAD_MSG": "We couldn't read this file as an Outlook email. Save the message as an MSG file in Outlook and try again.",
+                        "MSG_BODY_UNREADABLE": "This Outlook email has no printable message body. Save a copy with the message text and try again.",
+                        "BAD_DOCUMENT": "This file could not be read. If it is password-protected, remove the password and try again.",
+                        "OFFICE_ENCRYPTED": "This Office file is password-protected, so it can't be converted. Open it in Word, Excel or PowerPoint, remove the password, save a copy and try again.",
+                        "DRM_PROTECTED": "This book is protected with DRM, so it can't be converted. You can only convert DRM-free books.",
+                        "ARCHIVE_ENCRYPTED": "This archive is password-protected, so its files can't be unpacked. Extract it with its password, pack the files again without one, and try again.",
+                        "BAD_ARCHIVE": "This file could not be unpacked as an archive. It may be damaged or incomplete, not the format its name says, or hold entries that can't be unpacked safely. Check that it opens on your computer and try again.",
+                        "EMPTY_ARCHIVE": "This archive has no files in it, so there is nothing to convert. Choose an archive that holds files and try again.",
+                        "ARCHIVE_SPLIT": "This file is one part of an archive split into several files, so it can't be unpacked on its own. Unpack the whole set on your computer, pack the files again as one archive, and try again.",
+                        "GZ_NEEDS_ONE_FILE": "GZ holds a single file, and this archive has more than one. Convert it to TAR.GZ or ZIP instead.",
+                        "IMAGE_TOO_LARGE": "This image is too large for this tool. Use a smaller image, or a smaller size or resolution, and try again.",
+                        "BAD_IMAGE": "This file could not be read as an image. Try a standard JPG or PNG.",
+                        "BAD_DRAWING": "This file could not be read as a CAD drawing. Check that it opens in a CAD program, save it again as DWG or DXF (R2000 or later), and try again.",
+                        "NO_GEOMETRY_FOUND": "This file has no geometry to draw. If it is a CAD drawing, its model space and layouts are empty or it could not be fully decoded: open it in a CAD program, save it again as DWG or DXF (R2000 or later), and try again. If it is a PDF, its pages have nothing to draw: choose one with lines, shapes or text on it.",
+                        "BAD_MODEL": "This file could not be read as a 3D model, or it has no surfaces to convert. Check that it opens in a 3D app, export it again, and try again.",
+                        "NO_SURFACES_FOUND": "This file has only lines or points, and STL, 3MF and 3DS need 3D surfaces. Convert it to OBJ, PLY or GLB to keep the lines.",
+                        "NO_SOLIDS_FOUND": "This STEP file has no solid bodies, only surfaces, curves or points, so there is no closed part to make a mesh from. Export the part as a solid body from your CAD app and try again.",
+                        "STEP_EXTERNAL_REFERENCES": "This STEP file is an assembly that keeps its parts in other files, and only one file was uploaded. Export the assembly from your CAD app as a single STEP file with all parts included and try again.",
+                        "MESH_INCOMPLETE": "We could not make a closed, correctly facing mesh from this model's solids, so we did not deliver one that could be wrong. Check or repair the solids in your CAD app, export the STEP again and try again.",
+                        "MESH_OPEN": "This mesh has holes or gaps, so it is not a closed solid and there is nothing to rebuild as a STEP solid. Repair the mesh (close its holes) and try again.",
+                        "MESH_NOT_SOLID": "This mesh has edges shared by more than two triangles (bodies touching or overlapping), so it is not a single closed solid. Separate or repair the bodies and try again.",
+                        "MESH_TOO_MANY_TRIANGLES": "This mesh has more than 150,000 triangles, more than we can rebuild as a STEP solid in time. Export it with fewer triangles (a coarser resolution) and try again.",
+                        "FONT_GLYPHS_LOST": "This font could not be converted without losing some of its characters, so we did not deliver it. Converting it to WOFF or WOFF2 keeps every character.",
+                        "NO_OUTLINES_FOUND": "This font draws its characters as pictures, like an emoji or bitmap font, so it has no outlines to make an OTF or SVG font from. Convert it to TTF, WOFF or WOFF2, which keep it as it is.",
+                        "NO_FONT_FOUND": "This SVG has no font in it. SVG to WOFF, WOFF2 and EOT convert SVG font files, the kind that hold a <font> element with glyphs, not drawings or icons.",
+                        "PDFA_NOT_COMPLIANT": "This PDF could not be made into a PDF/A file that passes the PDF/A check, so we did not deliver it. Some files pass as the other PDF/A version: if you chose PDF/A-2, try PDF/A-1, and the other way round.",
+                        "PDFX_NOT_COMPLIANT": "This PDF could not be made into a PDF/X file that passes our PDF/X check, so we did not deliver it. Some files pass as another PDF/X version: if you chose PDF/X-1a or PDF/X-3, try PDF/X-4.",
+                        "WATERMARK_AREA_TOO_LARGE": "The watermark covers too much of the image to remove cleanly — there isn't enough of the original picture left to rebuild. Try a version with a smaller or lighter watermark.",
+                        "NO_WATERMARK_DETECTED": "No watermark detected in this image, so nothing was changed. This tool removes overlaid text and logo watermarks.",
+                        "WATERMARK_IN_SCAN": "This PDF is made of scanned pages, and the watermark is part of the scanned picture, so it can't be removed here. Nothing was changed.",
+                        "NO_WATERMARK_FOUND": "We found no watermark in this PDF that we can take out, so nothing was changed. A watermark that is part of a scanned page's picture can't be removed here.",
+                        "NO_SUBJECT_DETECTED": "We couldn't find a clear subject in this photo, so there was nothing to cut out. Try a photo where the person or object stands out from the background.",
+                        "VIDEO_TOO_LONG": "Video is longer than the 30-minute limit. Trim the file and try again.",
+                        "BAD_VIDEO": "This file could not be read as video. Check that it plays locally and try MP4 or MOV.",
+                        "VIDEO_ALREADY_SMALL": "This video is already below the size you chose. Keep the original or choose a smaller size.",
+                        "VIDEO_NOT_SMALLER": "This preset did not make the video smaller. Keep the original or try a smaller size.",
+                        "VIDEO_COMPRESSION_TOO_LONG": "Choose a video up to 2 minutes long.",
+                        "NOISE_REMOVAL_TOO_LONG": "Choose a recording up to 60 minutes long, or 30 minutes in stereo.",
+                        "AUDIO_CLEANUP_TOO_LONG": "Choose a recording up to 2 hours long.",
+                        "AUDIO_SILENT": "This recording is silent, so there is nothing to keep. Check it plays with sound, or lower the silence threshold.",
+                        "VIDEO_TOO_COMPLEX": "This video is too large to convert — its resolution, frame rate and length combined exceed what this tool can process. Trim it, lower the resolution, or reduce the frame rate and try again.",
+                        "TRIM_OUTSIDE_MEDIA": "The start time is at or after the end of this file. Choose a start time within the file's length and try again.",
+                        "CROP_OUTSIDE_FRAME": "The crop goes outside the picture. Choose an area inside the picture and try again.",
+                        "FILE_SIZE_TARGET_UNREACHABLE": "This file can't be compressed to the size you chose. Choose a larger file size or lower the resolution and try again.",
+                        "VIDEO_CODEC_NOT_COPYABLE": "This video's codec can't go into the chosen format as it is, so it can't be kept original. Choose a codec to convert it and try again.",
+                        "INVALID_OPTIONS": "These conversion settings aren't supported for this format. Check the settings and try again.",
+                        "NO_FACE_DETECTED": "We couldn't find a face in this photo. Use a clear, front-facing portrait of one person in good light.",
+                        "MULTIPLE_FACES_DETECTED": "More than one person was detected. A passport photo must show exactly one person — retake with only yourself in frame.",
+                        "FACE_TOO_SMALL": "The face is too small in this photo to produce a sharp print. Move closer to the camera or use a higher-resolution photo.",
+                        "UNSUPPORTED_DOCUMENT": "This document type isn't supported. Pick a document from the list and try again.",
+                        "CAPTURE_TIMEOUT": "This page could not be captured within the time limit. It may never finish loading, or it may be too large to render. Check that the address opens in your browser, then try again.",
+                        "CAPTURE_TARGET_REFUSED": "We can only capture public HTTP or HTTPS addresses on supported ports. Check the address and try again.",
+                        "ROBOTS_DISALLOWED": "This site's robots.txt asks automated tools like ours not to open this page, so we didn't capture it. You can still save it from your own browser, for example with Print and then Save as PDF.",
+                        "ROBOTS_UNREACHABLE": "This site didn't answer when we checked its robots.txt, which tells tools like ours which pages they may open, so we didn't capture the page. The site may be busy or down: try again in a few minutes.",
+                        "BAD_DATA_FILE": "This file isn't valid JSON, YAML, TOML or XML, so it couldn't be converted. It may have a typo, such as a missing bracket or quote, a comma too many or a key given twice. Check it with a validator for its format, fix the error and try again.",
+                        "DATA_NOT_REPRESENTABLE": "This file holds something the format you chose can't store, so we didn't convert it. TOML needs keys at its top level (not a list), one document, and whole numbers of at most 19 digits. JSON has no infinity or NaN, and each key must be text: a key that is null, a list or a mapping can't go in, nor two keys that read the same, like 1 and \"1\". Change that part of the file, or choose another format.",
+                        "REDIRECT_NOT_FOLLOWED": "This address redirects too many times, or to an address we don't open, so we didn't capture it. Open it in your browser and try the address it ends on.",
+                        "CAPTURE_SITE_RATE_LIMITED": "The site this address redirects to has reached its capture limit. Please try again later.",
+                        "NO_CONVERTIBLE_FILES": "None of the files in this archive could go into a PDF. ZIP to PDF takes PDFs, images, and office and text documents: check that they are not damaged or password-protected, then try again."
+                      }
+                    }
+                  },
+                  "required": [
+                    "statusCode",
+                    "status",
+                    "fileId",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many calls, so nothing was started. Wait the Retry-After header's seconds, then send it again. `reason` TOO_MANY_JOBS_IN_FLIGHT: the account already has as many jobs queued or running as it may (`limit.load` says which cap: all, heavy or gpu). `reason` KEY_SPENDING_CAP_REACHED: the key has spent, or holds for jobs still running, as many credits as its own spending cap allows for the UTC day or month (`limit.period`); nothing was held or charged and the wallet is untouched. `limit.creditsLeft` is what the key may still spend in that period, `limit.resetsAt` when the cap resets (the Retry-After header counts down to it) and `limit.capUrl` where the key's owner changes the cap. Answered only while API jobs are paid for from the API wallet. `reason` MONTHLY_LIMIT_REACHED: the account has used its API calls for the month and may call again on the first of the next month (UTC); it is answered only until API jobs are paid for from the API wallet, which replaces the monthly calls. No `reason`: the key's calls this minute.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "The seconds to wait before sending the request again."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Too many calls, so nothing was started. Wait the Retry-After header's seconds, then send it again. `reason` TOO_MANY_JOBS_IN_FLIGHT: the account already has as many jobs queued or running as it may (`limit.load` says which cap: all, heavy or gpu). `reason` KEY_SPENDING_CAP_REACHED: the key has spent, or holds for jobs still running, as many credits as its own spending cap allows for the UTC day or month (`limit.period`); nothing was held or charged and the wallet is untouched. `limit.creditsLeft` is what the key may still spend in that period, `limit.resetsAt` when the cap resets (the Retry-After header counts down to it) and `limit.capUrl` where the key's owner changes the cap. Answered only while API jobs are paid for from the API wallet. `reason` MONTHLY_LIMIT_REACHED: the account has used its API calls for the month and may call again on the first of the next month (UTC); it is answered only until API jobs are paid for from the API wallet, which replaces the monthly calls. No `reason`: the key's calls this minute.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "TOO_MANY_JOBS_IN_FLIGHT",
+                        "KEY_SPENDING_CAP_REACHED",
+                        "MONTHLY_LIMIT_REACHED"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "properties": {
+                        "load": {
+                          "type": "string",
+                          "description": "The cap the account is at: all, heavy or gpu."
+                        },
+                        "jobsInFlight": {
+                          "type": "integer",
+                          "description": "The account's jobs queued or running."
+                        },
+                        "maxJobsInFlight": {
+                          "type": "integer",
+                          "description": "The most it may have under that cap."
+                        },
+                        "period": {
+                          "type": "string",
+                          "enum": [
+                            "day",
+                            "month"
+                          ],
+                          "description": "KEY_SPENDING_CAP_REACHED: the key's cap that was reached, for the UTC day or the UTC month."
+                        },
+                        "creditsLeft": {
+                          "type": "integer",
+                          "description": "KEY_SPENDING_CAP_REACHED: the credits the key may still spend under that cap in the period."
+                        },
+                        "resetsAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "KEY_SPENDING_CAP_REACHED: when the cap resets (00:00 UTC, or the first of the next month)."
+                        },
+                        "capUrl": {
+                          "type": "string",
+                          "description": "KEY_SPENDING_CAP_REACHED: the account page where the key's owner changes its cap."
+                        }
+                      },
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not started for now and nothing was charged; send it again later. `reason` CREDITS_UNAVAILABLE: the key's API wallet could not be checked just then, so nothing was held or charged; send it again after the Retry-After header's seconds (60). It is answered only while API jobs are paid for from the API wallet. `reason` UPLOAD_CHECKS_BUSY: every reader that checks uploaded files is in use, so the file has not been checked yet; send the same request again after the Retry-After header's seconds (it can be refused again while they stay busy). With another reason, or no `reason`, a service the API needs was busy or could not be reached: send it again shortly.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "The seconds to wait before sending the request again."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Not started for now and nothing was charged; send it again later. `reason` CREDITS_UNAVAILABLE: the key's API wallet could not be checked just then, so nothing was held or charged; send it again after the Retry-After header's seconds (60). It is answered only while API jobs are paid for from the API wallet. `reason` UPLOAD_CHECKS_BUSY: every reader that checks uploaded files is in use, so the file has not been checked yet; send the same request again after the Retry-After header's seconds (it can be refused again while they stay busy). With another reason, or no `reason`, a service the API needs was busy or could not be reached: send it again shortly.",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "FAILED"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What was refused, in a sentence. It may be reworded, so do not match on it."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "CREDITS_UNAVAILABLE",
+                        "UPLOAD_CHECKS_BUSY"
+                      ],
+                      "description": "The code to match on. It is left out when the refusal has none; the description above says when."
+                    },
+                    "limit": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "The limit the request went over, on the refusals that name one."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operations/remove-metadata": {
+      "post": {
+        "summary": "Remove a photo's metadata",
+        "tags": [
+          "v1 Public API"
+        ],
+        "description": "Takes the location, camera, author, date and other hidden details out of a JPG, PNG, WebP or TIFF, and answers what it took out and what it left. Authenticate with an `x-api-key` header. Answers like `POST /v1/convert`: the result's download link when the job finishes within the sync window (about 55 s), otherwise 202 and a `statusUrl` to poll. Counts against the account's standard jobs in flight.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "description": "The file: .jpg, .jpeg, .png, .webp, .tif, .tiff.",
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job finished within the sync window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The job finished within the sync window",
+                  "type": "object",
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "example": 200
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "completed"
+                    },
+                    "fileId": {
+                      "type": "string"
+                    },
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "downloadLink": {
+                      "type": "string",
+                      "description": "Time-limited (1h) download URL."
+                    },
+                    "notice": {
+                      "type": "object",
+                      "description": "Present when the file was accepted with a warning the user should see: part of it is damaged, and the converted file will be missing what was there. If the conversion fails anyway, the job's failure is what to show.",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "description": "Machine-readable warning code: DAMAGED_SPREADSHEET, DAMAGED_DOCUMENT or DAMAGED_PRESENTATION.",
+                          "example": "DAMAGED_PRESENTATION"
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Warning to show the user, naming what is damaged.",
+                          "example": "Slide 2 of this presentation is damaged and could not be read, so it may come out blank or with parts missing in the converted file. Check it against the original before you rely on it."
+                        },
+                        "slides": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "description": "DAMAGED_PRESENTATION only: the damaged slides' numbers in the order the deck shows them, when they could be told.",
+                          "example": [
+                            2
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "What `remove-metadata` took out and what it left, measured by reading the picture before and after. It is kept with the job and deleted with its files. Left out in the rare case the picture was cleaned but could not be read again.",
+                      "properties": {
+                        "removed": {
+                          "type": "array",
+                          "description": "The details the picture held that the clean one does not, by kind. Empty when it held none.",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "description": "What the details are about: `location`, `author`, `camera`, `dates`, `description`, `software`, `content_credentials`, `embedded_media`, `color_profile`, `orientation`, `resolution`, `technical`. A later release may add one.",
+                                "example": "location"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "description": "How many details of this kind there were.",
+                                "example": 4
+                              },
+                              "fields": {
+                                "type": "array",
+                                "description": "The details, at most 60 of a kind.",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "description": "The tag's name.",
+                                      "example": "GPSPosition"
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "The tag's name in words.",
+                                      "example": "GPS Position"
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "description": "Its value as text (at most 300 characters), or its size for a picture or a block of data.",
+                                      "example": "51.556000 N, 0.165000 W"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "label",
+                                    "value"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "count",
+                              "fields"
+                            ]
+                          }
+                        },
+                        "left": {
+                          "type": "array",
+                          "description": "The details the clean picture still holds, such as its colour profile, which keeps its colours right.",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "description": "What the details are about: `location`, `author`, `camera`, `dates`, `description`, `software`, `content_credentials`, `embedded_media`, `color_profile`, `orientation`, `resolution`, `technical`. A later release may add one.",
+                                "example": "location"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "description": "How many details of this kind there were.",
+                                "example": 4
+                              },
+                              "fields": {
+                                "type": "array",
+                                "description": "The details, at most 60 of a kind.",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "description": "The tag's name.",
+                                      "example": "GPSPosition"
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "The tag's name in words.",
+                                      "example": "GPS Position"
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "description": "Its value as text (at most 300 characters), or its size for a picture or a block of data.",
+                                      "example": "51.556000 N, 0.165000 W"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "label",
+                                    "value"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "count",
+                              "fields"
+                            ]
+                          }
+                        },
+                        "sha256_before": {
+                          "type": "string",
+                          "description": "The SHA-256 of the picture sent."
+                        },
+                        "sha256_after": {
+                          "type": "string",
+                          "description": "The SHA-256 of the clean picture."
+                        },
+                        "truncated": {
+                          "type": "boolean",
+                          "description": "True when fields were left out or a value was cut to keep the answer short; each `count` is still the whole number."
+                        }
+                      },
+                      "required": [
+                        "removed",
+                        "left",
+                        "sha256_before",
+                        "sha256_after",
+                        "truncated"
                       ]
                     }
                   },

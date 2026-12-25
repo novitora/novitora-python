@@ -372,7 +372,7 @@ which build of the API's OpenAPI document the types come from. The Node.js libra
 
 ## Support
 
-Questions and bugs: [GitHub issues](https://github.com/novitora/novitora-python/issues) or api@novitora.com.
+Questions and bugs: [GitHub issues](https://github.com/novitora/novitora-python/issues) or the [help page](https://novitora.com/docs/api/help).
 Security reports: see [SECURITY.md](SECURITY.md).
 
 ## License

@@ -1,5 +1,10 @@
 # Novitora Python library
 
+> [!IMPORTANT]
+> The beta preview of the Novitora API has ended. Calls answer 404 until the new version of the API opens, and that
+> version will need a new API key. We are preparing a release of this library for it. The
+> [API changelog](https://novitora.com/docs/api/changelog) says what has ended.
+
 [![PyPI](https://img.shields.io/pypi/v/novitora)](https://pypi.org/project/novitora/)
 
 The official Python library for the [Novitora API](https://novitora.com/docs/api). Use it to convert files between

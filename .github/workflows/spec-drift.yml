@@ -1,10 +1,9 @@
 name: Spec drift
 
-# Once a day, compares openapi/openapi.json with the live spec at api.novitora.com. When they differ it
+# Compares openapi/openapi.json with the live spec at api.novitora.com. When they differ it
 # opens one issue (or comments on the open one), so a new endpoint or field reaches the library.
 on:
-  schedule:
-    - cron: "23 6 * * *"
+  # Paused until this library speaks the new API: the committed document is the ended preview's.
   workflow_dispatch:
 
 permissions:

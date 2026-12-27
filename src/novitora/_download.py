@@ -63,12 +63,12 @@ def name_in(header: str) -> Optional[str]:
     return (found[1] or found[2] or "").strip() if found else None
 
 
-def safe_name(name: Optional[str]) -> str:
+def safe_name(name: Optional[str], unnamed: str) -> str:
     """A plain file name: no folder, and nothing that Windows reads as something else."""
     last = re.sub(r"[\x00-\x1f]", "", re.split(r"[\\/]", name or "")[-1])
     if os.name == "nt":
         last = re.sub(r'[<>:"|?*]', "_", last)
-    return "result" if last in ("", ".", "..") else last
+    return unnamed if last in ("", ".", "..") else last
 
 
 def place_of(
@@ -225,13 +225,15 @@ class _Facts:
         self._reading = reading
         headers = reading.answer.headers
         name = reading.file.get("name") if reading.file else None
-        self.name: str = safe_name(name or name_in(headers.get("content-disposition", "")))
-        """A plain file name, safe to save as it is."""
-        self.size: Optional[int] = reading.size
-        """Bytes, or None when the server did not say."""
         self.content_type: Optional[str] = headers.get("content-type")
         self.is_zip: bool = reading.file is None and (self.content_type or "").lower().startswith("application/zip")
         """True when a job has several files, and this is a ZIP with all of them."""
+        self.name: str = safe_name(
+            name or name_in(headers.get("content-disposition", "")), "result.zip" if self.is_zip else "result"
+        )
+        """A plain file name, safe to save as it is."""
+        self.size: Optional[int] = reading.size
+        """Bytes, or None when the server did not say."""
 
 
 class Download(_Facts):

@@ -614,17 +614,21 @@ def test_a_web_page_is_not_saved_as_a_zip(serve: Serve, do: Do, tmp_path: Path, 
 def test_a_zip_of_several_files_is_not_saved_under_the_name_of_a_single_one(
     serve: Serve, do: Do, tmp_path: Path
 ) -> None:
-    headers = {"content-type": "application/zip", "content-disposition": 'attachment; filename="book.zip"'}
-    server = serve(lambda _, reply, count: reply.send(200, b"PK", headers))
+    def answer(request: Seen, reply: Reply, count: int) -> None:
+        named = {"content-disposition": 'attachment; filename="book.zip"'} if request.path == "/d" else {}
+        reply.send(200, b"PK", {"content-type": "application/zip", **named})
+
+    server = serve(answer)
     several = job("succeeded", output_count=2, download_url=f"{server.url}/d")
     with pytest.raises(NovitoraError, match="several files"):
         do(server, lambda client: save(client.download(several), tmp_path / "cover.jpg"))
     assert list(tmp_path.iterdir()) == []
     do(server, lambda client: save(client.download(several), tmp_path / "all.ZIP"))
     do(server, lambda client: save(client.download(several), tmp_path))
+    do(server, lambda client: save(client.download({**several, "download_url": f"{server.url}/unnamed"}), tmp_path))
     # A single file may have any name, also when it is a ZIP itself.
     do(server, lambda client: save(client.download(result(server.url)), tmp_path / "book.cbz"))
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["all.ZIP", "book.cbz", "book.zip"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["all.ZIP", "book.cbz", "book.zip", "result.zip"]
 
 
 def test_saves_under_a_name_as_long_as_a_disk_allows(serve: Serve, do: Do, tmp_path: Path) -> None:

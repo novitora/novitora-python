@@ -44,7 +44,9 @@ def program(text: str, *values: str) -> subprocess.Popen[str]:
     # A script that starts the tests in the background switches Ctrl-C off for all that they start.
     heard = "import signal; signal.signal(signal.SIGINT, signal.default_int_handler)"
     command = [sys.executable, "-c", f"{heard}\n{text}", *values]
-    return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)  # noqa: S603
+    # macOS ends a forked process that asks the system for its proxies, whatever program it is. With this nobody asks.
+    env = {**os.environ, "NO_PROXY": "127.0.0.1"}
+    return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)  # noqa: S603
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="this system has no fork")

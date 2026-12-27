@@ -2,267 +2,326 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
 # MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
-"""Generates src/novitora/_types.py from openapi/openapi.json.
+"""Writes the generated half of the library from openapi/openapi.json and names.json.
 
 Usage:
-    python scripts/generate.py            regenerate src/novitora/_types.py
-    python scripts/generate.py --fetch    download the live spec into openapi/openapi.json first
-    python scripts/generate.py --check    fail if src/novitora/_types.py is not what the spec produces
-    python scripts/generate.py --live     fail if openapi/openapi.json differs from the live spec
+    python scripts/generate.py            write src/novitora/types.py, _resources.py and _tools.py
+    python scripts/generate.py --fetch    download the live document into openapi/openapi.json first
+    python scripts/generate.py --check    fail if those files are not what the document and names.json produce
+    python scripts/generate.py --live     fail if openapi/openapi.json differs from the live document
 
-The wire shapes of every response, of the conversion options and of each operation's options come from
-the Novitora API's OpenAPI document as TypedDicts; nothing in _types.py is edited by hand. A spec operation
-the table below does not name fails the run, so a new endpoint cannot slip past the client unnoticed. The
-operations under /v1/operations/<name> are the exception: operations.run() takes any name, so a new one
-needs no client change and only gets its options TypedDict here.
+    types.py       the shapes of everything the API takes and answers, as TypedDicts. Loaded only when somebody uses it
+    _resources.py  one method for each call in names.json, for both clients
+    _tools.py      what run() and start() take for each tool, for editors and type checkers only
+
+Nothing there is edited by hand. A call that is missing in names.json stops the generator, so a new call never gets a
+public name by accident. names.json is the same file in every language; Python writes the names in snake_case.
 """
 
 from __future__ import annotations
 
 import json
+import keyword
 import os
 import re
+import subprocess
 import sys
+import textwrap
 import urllib.request
 from pathlib import Path
+from typing import Any, NoReturn
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = ROOT / "openapi" / "openapi.json"
-NOTICE_MANIFEST = ROOT / "notices" / "ownership-notice.json"
-OUT = ROOT / "src" / "novitora" / "_types.py"
+NAMES = ROOT / "names.json"
+OUT = ROOT / "src" / "novitora"
+NOTICE = json.loads((ROOT / "notices" / "ownership-notice.json").read_text(encoding="utf-8"))["notice"]
 SPEC_URL = os.environ.get("NOVITORA_SPEC_URL", "https://api.novitora.com/v1/openapi.json")
-
-# (path, method, status) -> the TypedDict name for that JSON response.
-RESPONSES = {
-    ("/v1/convert/{source}/{target}", "post", "200"): "ConvertCompletedResponse",
-    ("/v1/convert/{source}/{target}", "post", "202"): "ConvertAcceptedResponse",
-    ("/v1/convert/{source}/{target}", "post", "422"): "ConvertFailedResponse",
-    ("/v1/jobs/{fileId}", "get", "200"): "JobStatusResponse",
-    ("/v1/jobs/{fileId}/files", "delete", "200"): "DeleteFilesResponse",
-    ("/v1/credits", "get", "200"): "CreditsResponse",
-    ("/v1/formats", "get", "200"): "FormatsResponse",
-    ("/v1/sign", "get", "200"): "SignedUrlResponse",
-    ("/v1/operations", "get", "200"): "OperationsResponse",
-    ("/v1/operations/remove-metadata", "post", "200"): "RemoveMetadataResponse",
-    ("/v1/webhooks", "post", "201"): "WebhookEndpointWithSecret",
-    ("/v1/webhooks", "get", "200"): "WebhookEndpointList",
-    ("/v1/webhooks/deliveries", "get", "200"): "WebhookDeliveryList",
-    ("/v1/webhooks/deliveries/{id}/resend", "post", "202"): "WebhookResendResponse",
-}
-# Operations the client wraps that answer with no body.
-NO_BODY = {("/v1/webhooks/{id}", "delete")}
-# Operations the client deliberately does not wrap: the API's own OpenAPI documents, the whole one and
-# the per-conversion slices of it.
-IGNORED = {("/v1/openapi.json", "get"), ("/v1/openapi/{source}/to/{target}", "get")}
-# POST /v1/operations/<name> answers as a conversion does, unless RESPONSES names its own answer; operations.run()
-# wraps every one whose name it accepts (the client's _OPERATION pattern, repeated here), so any other name fails
-# the run.
-OPERATION_PREFIX = "/v1/operations/"
-OPERATION_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
-CONVERT = "/v1/convert/{source}/{target}"
-# Form fields that are not options: the file, the address to fetch it from, and the per-job webhook.
-NOT_OPTIONS = {"file", "files", "fileUrl", "outputFormat", "webhookUrl", "webhookSecret"}
-# Nested object schemas that get their own name: (parent TypedDict, property) -> name.
-NESTED = {
-    ("ConvertCompletedResponse", "notice"): "Notice",
-    ("ConvertAcceptedResponse", "notice"): "Notice",
-    ("FormatsResponse", "conversions"): "ConversionPair",
-    ("JobStatusResponse", "data"): "MetadataReport",
-    ("RemoveMetadataResponse", "data"): "MetadataReport",
-    ("RemoveMetadataResponse", "notice"): "Notice",
-    ("MetadataReport", "removed"): "MetadataDetails",
-    ("MetadataReport", "left"): "MetadataDetails",
-    ("MetadataDetails", "fields"): "MetadataField",
-    ("OperationsResponse", "operations"): "OperationInfo",
-    ("WebhookEndpointList", "data"): "WebhookEndpoint",
-    ("WebhookDeliveryList", "data"): "WebhookDelivery",
-}
-
-PRIMITIVES = {"string": "str", "integer": "int", "number": "float", "boolean": "bool"}
+TOOL = re.compile(r"^/v1/tools/([a-z0-9-]+)$")
 
 
-def fail(message: str) -> None:
+def fail(message: str) -> NoReturn:
     print(f"generate: {message}", file=sys.stderr)
-    sys.exit(1)
+    raise SystemExit(1)
 
 
-def fetch_spec() -> str:
-    # The API's edge refuses urllib's default "Python-urllib" user agent with 403.
-    headers = {"accept": "application/json", "user-agent": "novitora-python-generator"}
-    request = urllib.request.Request(SPEC_URL, headers=headers)
-    with urllib.request.urlopen(request, timeout=30) as response:
+def snake(name: str) -> str:
+    return re.sub(r"(?<=[a-z0-9])([A-Z])", r"_\1", name).lower()
+
+
+def pascal(name: str) -> str:
+    return "".join(part.capitalize() for part in name.split("-"))
+
+
+def ref_of(schema: Any) -> str | None:
+    ref = schema.get("$ref") if isinstance(schema, dict) else None
+    return ref.split("/")[-1] if ref else None
+
+
+def doc(text: str | None, indent: str) -> str:
+    clean = " ".join((text or "").replace("\\", "\\\\").replace('"""', "'''").split())
+    if not clean:
+        return ""
+    clean += " " if clean.endswith('"') else ""
+    lines = textwrap.wrap(clean, 116 - len(indent), break_long_words=False, break_on_hyphens=False)
+    lines[0] = f'"""{lines[0]}'
+    return "".join(f"{indent}{line}\n" for line in [*lines[:-1], f'{lines[-1]}"""'])
+
+
+def type_of(schema: dict[str, Any], *, files: bool = False) -> str:
+    if files and schema.get("x-group") == "file" and ("maxLength" in schema or schema.get("type") == "array"):
+        return "Sequence[FileInput]" if schema.get("type") == "array" else "FileInput"
+    if name := ref_of(schema):
+        return name
+    if options := schema.get("anyOf") or schema.get("oneOf"):
+        return union([type_of(option, files=files) for option in options])
+    if "enum" in schema:
+        return f"Literal[{', '.join(repr(value) for value in schema['enum'])}]"
+    kinds = schema.get("type")
+    if isinstance(kinds, list):
+        return union([type_of({**schema, "type": kind}, files=files) for kind in kinds])
+    if kinds == "array":
+        items = type_of(schema.get("items", {}), files=files)
+        return f"Sequence[{items}]" if files else f"List[{items}]"
+    if kinds == "object":
+        extra = schema.get("additionalProperties")
+        return f"Dict[str, {type_of(extra) if isinstance(extra, dict) and extra else 'Any'}]"
+    return {"string": "str", "integer": "int", "number": "float", "boolean": "bool", "null": "None"}.get(kinds, "Any")
+
+
+def union(kinds: list[str]) -> str:
+    unique = list(dict.fromkeys(kinds))
+    if len(unique) == 1:
+        return unique[0]
+    if "None" in unique:
+        return f"Optional[{union([kind for kind in unique if kind != 'None'])}]"
+    return f"Union[{', '.join(unique)}]"
+
+
+def render_types(spec: dict[str, Any], calls: list[dict[str, Any]]) -> str:
+    inputs = {body_of(call) for call in calls} - {None}
+    # What an input is made of is an input too.
+    for name in list(inputs):
+        inputs |= set(re.findall(r'"#/components/schemas/(\w+)"', json.dumps(spec["components"]["schemas"][name])))
+    out = [
+        '"""The shapes of what the API takes and answers.\n\nEvery field of an answer is always there. New ones can come, so skip'
+        " what you do not know. In what you send, every\nfield may be left out here: the API looks at that when the call is"
+        ' made.\n"""\n\n',
+        "from __future__ import annotations\n\nimport sys\n",
+        "from typing import Any, Dict, Generic, List, Literal, Optional, Sequence, TypeVar\n\n",
+        "from ._files import FileInput\n\n",
+        "if sys.version_info >= (3, 11):\n    from typing import TypedDict\nelse:\n    from typing_extensions import TypedDict\n\n",
+        'Data = TypeVar("Data")\n\n\n',
+    ]
+    for name, schema in spec["components"]["schemas"].items():
+        sent = name in inputs
+        base = "TypedDict, Generic[Data]" if name == "Job" else "TypedDict"
+        fields = schema.get("properties", {})
+        if any(keyword.iskeyword(field) or not field.isidentifier() for field in fields):
+            fail(f"{name} has a field that Python cannot write as a name")
+        required = set(schema.get("required", []))
+        title = "JobOf" if name == "Job" else name
+        out.append(f"class {title}({base}{', total=False' if sent or required != set(fields) else ''}):\n")
+        out.append(doc(schema.get("description"), "    ") or '    """What the API takes here."""\n')
+        for field, value in fields.items():
+            kind = "Optional[Data]" if name == "Job" and field == "data" else type_of(value, files=sent)
+            out.append(f"\n    {field}: {kind}\n{doc(value.get('description'), '    ')}")
+        out.append("\n\n")
+        if name == "Job":
+            out.append('Job = JobOf[Dict[str, Any]]\n"""One run of a tool. ``data`` has the facts it found."""\n\n\n')
+    return "".join(out).rstrip() + "\n"
+
+
+def calls_of(spec: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {**operation, "id": operation["operationId"], "method": method.upper(), "path": path}
+        for path, methods in spec["paths"].items()
+        for method, operation in methods.items()
+        if isinstance(operation, dict) and "operationId" in operation
+    ]
+
+
+def body_of(call: dict[str, Any]) -> str | None:
+    return ref_of(call.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema"))
+
+
+def render_resources(spec: dict[str, Any], calls: list[dict[str, Any]], names: dict[str, Any]) -> str:
+    others = [call for call in calls if not (call["method"] == "POST" and TOOL.match(call["path"]))]
+    known = {call["id"] for call in others}
+    for call in others:
+        if call["id"] not in names["calls"]:
+            fail(f"{call['method']} {call['path']} ({call['id']}) has no entry in names.json")
+    if gone := set(names["calls"]) - known:
+        fail(f"names.json names calls that the document does not have: {', '.join(sorted(gone))}")
+
+    groups: dict[str, list[tuple[str, str]]] = {}
+    for call in others:
+        public = names["calls"][call["id"]]
+        if not public:
+            continue
+        group, method = public.split(".")
+        parameters = [
+            spec["components"]["parameters"][ref_of(one)] if ref_of(one) else one for one in call.get("parameters", [])
+        ]
+        path = [one["name"] for one in parameters if one["in"] == "path"]
+        query = [one for one in parameters if one["in"] == "query"]
+        body = body_of(call)
+        must = call.get("requestBody", {}).get("required", False)
+        answer = next((value for code, value in call["responses"].items() if code.startswith("2")), {})
+        shape = ref_of(answer.get("content", {}).get("application/json", {}).get("schema"))
+        fields = spec["components"]["schemas"].get(shape or "", {}).get("properties", {})
+        is_list = "next_cursor" in fields and "data" in fields
+
+        arguments = ["self", *[f"{name}: str" for name in path]]
+        if body:
+            arguments.append(f"input: t.{body}" if must else f"input: Optional[t.{body}] = None")
+        if query:
+            arguments.append("*")
+        for one in query:
+            kind = type_of(one["schema"])
+            many = re.fullmatch(r"List\[(.*)\]", kind)
+            arguments.append(
+                f"{one['name']}: Optional[{f'Union[{many[1]}, Sequence[{many[1]}]]' if many else kind}] = None"
+            )
+        arguments.append("**options: Unpack[RequestOptions]")
+        address = re.sub(r"\{(\w+)\}", r"{segment(\1)}", call["path"])
+        parts = [f'"{call["method"]}"', f'f"{address}"' if path else f'"{address}"']
+        if query:
+            parts.append("query={" + ", ".join(f'"{one["name"]}": {one["name"]}' for one in query) + "}")
+        if body:
+            parts.append("json=input" if must else "json=input or {}")
+        if call.get("security") == []:
+            parts.append("auth=False")
+        if any(one["name"] == "Idempotency-Key" for one in parameters):
+            parts.append("takes_key=True")
+        elif call["method"] not in ("GET", "DELETE") and call["id"] not in names["safeToRepeat"]:
+            parts.append("only_refused=True")
+        for mode in ("", "Async"):
+            if is_list:
+                kind = f"{mode}Pages[t.{ref_of(fields['data']['items'])}]"
+                run = f"{mode}Pages(self._client, Call({', '.join(parts)}), options)"
+                head = "def"
+            else:
+                kind = f"t.{shape}" if shape else "None"
+                run = f"{'await ' if mode else ''}self._client.json(Call({', '.join(parts)}), options)"
+                head = "async def" if mode else "def"
+            text = (
+                f"    {head} {snake(method)}({', '.join(arguments)}) -> {kind}:\n"
+                f"{doc(call.get('summary'), '        ')}        return {run}\n"
+            )
+            groups.setdefault(mode + pascal(group), []).append((method, text))
+
+    out = [
+        '"""One method for each call of the API, for both clients."""\n\nfrom __future__ import annotations\n\n',
+        "import sys\nfrom typing import TYPE_CHECKING, Optional, Sequence, Union\n\n",
+        "from ._pages import AsyncPages, Pages\nfrom ._steps import Call, RequestOptions, segment\n\n",
+        "if sys.version_info >= (3, 11):\n    from typing import Unpack\nelse:\n    from typing_extensions import Unpack\n\n",
+        "if TYPE_CHECKING:\n    from . import types as t\n    from ._runners import AsyncRunner, Runner\n\n\n",
+    ]
+    for name, methods in sorted(groups.items()):
+        runner = "AsyncRunner" if name.startswith("Async") else "Runner"
+        # ``list`` as a method would hide the built-in one inside the class, so it stands last.
+        ordered = sorted(methods, key=lambda one: one[0] == "list")
+        out.append(
+            f"class {name}:\n    def __init__(self, client: {runner}) -> None:\n        self._client = client\n\n"
+        )
+        out.append("\n".join(text for _, text in ordered) + "\n\n")
+    return "".join(out).rstrip() + "\n"
+
+
+def render_tools(calls: list[dict[str, Any]]) -> str:
+    tools = [(found[1], call) for call in calls if call["method"] == "POST" and (found := TOOL.match(call["path"]))]
+    known = ", ".join(json.dumps(tool) for tool, _ in tools)
+    out = [
+        "# pyright: reportOverlappingOverload=false\n",
+        '"""What run() and start() take for each tool. Only type checkers and editors read this file."""\n\n',
+        "from __future__ import annotations\n\nimport sys\n",
+        "from typing import Any, Callable, Literal, Mapping, Optional, Protocol, overload\n\n",
+        "from . import types as t\nfrom ._steps import RequestOptions\n\n",
+        "if sys.version_info >= (3, 11):\n    from typing import Unpack\nelse:\n    from typing_extensions import Unpack\n",
+        '\n\nclass InputDoesNotFitTheTool:\n    """What a type checker sees when a field is misspelt: nothing can be done with it."""\n',
+    ]
+    for name, asynchronous, waits in (
+        ("Run", False, True),
+        ("AsyncRun", True, True),
+        ("Start", False, False),
+        ("AsyncStart", True, False),
+    ):
+        out.append(f"\n\nclass {name}(Protocol):\n")
+        wait = (
+            "max_wait: Optional[float] = None, on_update: Optional[Callable[[t.Job], object]] = None, " if waits else ""
+        )
+        define = "async def" if asynchronous else "def"
+        star = "*, " if waits else ""
+        for tool, call in tools:
+            result = f"t.JobOf[t.{call['x-data-schema']}]" if "x-data-schema" in call else "t.Job"
+            out.append(
+                f'    @overload\n    {define} __call__(self, tool: Literal["{tool}"], input: t.{body_of(call)}, {star}{wait}'
+                f"**options: Unpack[RequestOptions]) -> {result}:\n{doc(call.get('summary'), '        ')}        ...\n\n"
+            )
+        # Without this one a slip would fall through to the last one, which takes everything.
+        out.append(
+            f"    @overload\n    {define} __call__(self, tool: Literal[{known}], input: Mapping[str, Any], {star}{wait}"
+            f'**options: Unpack[RequestOptions]) -> InputDoesNotFitTheTool:\n        """A field is misspelt, belongs to'
+            f' another tool, or has the wrong type."""\n        ...\n\n'
+        )
+        out.append(
+            f"    @overload\n    {define} __call__(self, tool: str, input: Mapping[str, Any], {star}{wait}"
+            f'**options: Unpack[RequestOptions]) -> t.Job:\n        """A tool that is newer than this library."""\n        ...\n'
+        )
+    return "".join(out)
+
+
+def formatted(name: str, text: str) -> str:
+    head = f"# SPDX-License-Identifier: {NOTICE['spdxLicense']}\n"
+    head += "".join(f"# {line}{'  # noqa: E501' if len(line) > 118 else ''}\n" for line in NOTICE["sourceHeaderLines"])
+    head += "# Generated by scripts/generate.py from openapi/openapi.json and names.json. Do not edit.\n"
+    done = subprocess.run(
+        [sys.executable, "-m", "ruff", "format", "--stdin-filename", str(OUT / name), "-"],
+        input=head + text,
+        capture_output=True,
+        encoding="utf-8",
+        cwd=ROOT,
+    )
+    return done.stdout if done.returncode == 0 else fail(f"{name}: {done.stderr}")
+
+
+def fetch() -> str:
+    request = urllib.request.Request(SPEC_URL, headers={"accept": "application/json", "user-agent": "novitora-python"})
+    with urllib.request.urlopen(request, timeout=60) as response:
         spec = json.load(response)
-    if "openapi" not in spec or "paths" not in spec:
+    if not spec.get("openapi") or not spec.get("paths"):
         fail(f"{SPEC_URL} did not return an OpenAPI document")
     return json.dumps(spec, indent=2, ensure_ascii=False) + "\n"
 
 
-class Writer:
-    def __init__(self) -> None:
-        self.classes: dict[str, str] = {}
-
-    def annotation(self, schema: dict, owner: str, prop: str) -> str:
-        if schema.get("nullable"):
-            return f"Optional[{self.annotation({k: v for k, v in schema.items() if k != 'nullable'}, owner, prop)}]"
-        if "enum" in schema:
-            literal = "Literal[" + ", ".join(json.dumps(v) for v in schema["enum"]) + "]"
-            # A form switch the API spells "true" or "false" also takes a bool, which the client sends as
-            # that same word, so a caller can write True as it does for the options the API types boolean.
-            return f"Union[bool, {literal}]" if sorted(schema["enum"]) == ["false", "true"] else literal
-        kind = schema.get("type")
-        if kind == "array":
-            item = schema.get("items", {})
-            if item.get("type") == "object":
-                name = NESTED.get((owner, prop), f"{owner}{prop[:1].upper()}{prop[1:]}Item")
-                return f"List[{self.typed_dict(name, item)}]"
-            return f"List[{self.annotation(item, owner, prop)}]"
-        if kind == "object":
-            if "properties" not in schema:
-                return "Dict[str, Any]"
-            return self.typed_dict(NESTED.get((owner, prop), f"{owner}{prop[:1].upper()}{prop[1:]}"), schema)
-        return PRIMITIVES.get(kind or "", "Any")
-
-    def typed_dict(self, name: str, schema: dict) -> str:
-        if name in self.classes:
-            return name
-        self.classes[name] = ""  # reserve the name before recursing
-        required = set(schema.get("required", []))
-        lines = [f"class {name}(TypedDict, total=False):"]
-        doc = schema.get("description")
-        if doc:
-            lines.append(f'    """{doc.strip()}"""')
-            lines.append("")
-        for prop, prop_schema in sorted(schema.get("properties", {}).items()):
-            annotation = self.annotation(prop_schema, name, prop)
-            if prop in required:
-                annotation = f"Required[{annotation}]"
-            lines.append(f"    {prop}: {annotation}")
-            if prop_schema.get("description"):
-                lines.append(f'    """{prop_schema["description"].strip()}"""')
-        if len(lines) == 1:
-            lines.append("    pass")
-        self.classes[name] = "\n".join(lines)
-        return name
-
-
-def pascal(name: str) -> str:
-    return "".join(part[:1].upper() + part[1:] for part in name.replace("_", "-").split("-") if part)
-
-
-def form_of(operation: dict) -> dict:
-    return operation["requestBody"]["content"]["multipart/form-data"]["schema"]
-
-
-TYPING_NAMES = ("Any", "Dict", "List", "Optional", "Union")
-
-
-def render(spec: dict) -> str:
-    writer = Writer()
-    seen = set()
-    operation_forms: dict[str, dict] = {}
-    for path, operations in spec["paths"].items():
-        for method, operation in operations.items():
-            if (path, method) in IGNORED:
-                continue
-            if path.startswith(OPERATION_PREFIX) and method == "post":
-                name = path[len(OPERATION_PREFIX) :]
-                if not OPERATION_NAME.fullmatch(name):
-                    fail(f"POST {path} is not an operation name operations.run() accepts; wrap it in the client.")
-                operation_forms[name] = form_of(operation)
-                for status, response in operation.get("responses", {}).items():
-                    if (path, method, status) in RESPONSES:
-                        seen.add((path, method))
-                        schema = response["content"]["application/json"]["schema"]
-                        writer.typed_dict(RESPONSES[(path, method, status)], schema)
-                        continue
-                    if (CONVERT, "post", status) in RESPONSES and response != spec["paths"][CONVERT]["post"][
-                        "responses"
-                    ].get(status):
-                        fail(f"POST {path} answers {status} unlike a conversion; give it its own response types.")
-                continue
-            seen.add((path, method))
-            for status, response in operation.get("responses", {}).items():
-                key = (path, method, status)
-                schema = response.get("content", {}).get("application/json", {}).get("schema")
-                if key in RESPONSES and schema:
-                    writer.typed_dict(RESPONSES[key], schema)
-    wrapped = {(p, m) for p, m, _ in RESPONSES} | NO_BODY
-    unknown = sorted(seen - wrapped)
-    if unknown:
-        fail(f"the spec has operations the client does not wrap: {unknown}. Add them to the client and RESPONSES.")
-    missing = sorted(wrapped - seen)
-    if missing:
-        fail(f"operations the client wraps are gone from the spec: {missing}")
-
-    form = form_of(spec["paths"][CONVERT]["post"])
-    options = {
-        "type": "object",
-        "description": "Per-conversion options, named as the API names them. Which ones a pair takes is listed by "
-        "formats.list(); the API refuses an option a pair does not take.",
-        "properties": {k: v for k, v in form["properties"].items() if k not in NOT_OPTIONS},
-    }
-    writer.typed_dict("ConversionOptions", options)
-    for name, operation_form in sorted(operation_forms.items()):
-        writer.typed_dict(
-            f"{pascal(name)}Options",
-            {
-                "type": "object",
-                "description": f'Options of the {name} operation, for operations.run("{name}", options=...).',
-                "properties": {k: v for k, v in operation_form["properties"].items() if k not in NOT_OPTIONS},
-            },
-        )
-
-    body = "\n\n\n".join(writer.classes[name] for name in sorted(writer.classes))
-    manifest = json.loads(NOTICE_MANIFEST.read_text(encoding="utf-8"))
-    notice = manifest["notice"]
-    spdx_lines = [
-        f"# SPDX-License-Identifier: {notice['spdxLicense']}",
-        *(f"# {line}" for line in notice["sourceHeaderLines"]),
-    ]
-    spdx_header = "\n".join(f"{line}  # noqa: E501" if len(line) > 120 else line for line in spdx_lines)
-    header = (
-        f"{spdx_header}\n"
-        '"""Wire types of the Novitora API.\n\n'
-        "Generated by scripts/generate.py from openapi/openapi.json. Do not edit: run\n"
-        "`python scripts/generate.py` after the API's OpenAPI document changes.\n"
-        '"""\n\n'
-        "from __future__ import annotations\n\n"
-        "import sys\n"
-        f"from typing import {', '.join(name for name in TYPING_NAMES if name + '[' in body)}\n\n"
-        "if sys.version_info >= (3, 11):\n"
-        "    from typing import Literal, Required, TypedDict\n"
-        "else:\n"
-        "    from typing_extensions import Literal, Required, TypedDict\n\n"
-        f"API_SPEC_VERSION = {json.dumps(spec.get('info', {}).get('version', 'unknown'))}\n"
-        '"""The version of the OpenAPI document this library was built from."""\n'
-    )
-    names = ", ".join(json.dumps(n) for n in ["API_SPEC_VERSION", *sorted(writer.classes)])
-    return f"{header}\n__all__ = [{names}]\n\n\n{body}\n"
-
-
-def main() -> None:
-    args = set(sys.argv[1:])
-    if "--live" in args:
-        if fetch_spec() != SPEC.read_text(encoding="utf-8"):
+def main(arguments: set[str]) -> None:
+    if "--live" in arguments:
+        if fetch() != SPEC.read_text(encoding="utf-8"):
             print(
-                f"generate: openapi/openapi.json differs from {SPEC_URL}. Run `python scripts/generate.py --fetch`, "
-                "update the client for any new operation, and release.",
+                f"generate: openapi/openapi.json differs from {SPEC_URL}. Run with --fetch, and release.",
                 file=sys.stderr,
             )
-            sys.exit(2)
-        print("generate: openapi/openapi.json matches the live spec")
+            raise SystemExit(2)
+        print("generate: openapi/openapi.json matches the live document")
         return
-    if "--fetch" in args:
-        SPEC.write_text(fetch_spec(), encoding="utf-8")
-    text = render(json.loads(SPEC.read_text(encoding="utf-8")))
-    if "--check" in args:
-        if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
-            fail("src/novitora/_types.py is out of date with openapi/openapi.json. Run `python scripts/generate.py`.")
-        print("generate: src/novitora/_types.py is up to date")
-        return
-    OUT.write_text(text, encoding="utf-8")
-    print(f"generate: wrote src/novitora/_types.py from spec version {json.loads(SPEC.read_text())['info']['version']}")
+    if "--fetch" in arguments:
+        SPEC.write_text(fetch(), encoding="utf-8")
+    spec = json.loads(SPEC.read_text(encoding="utf-8"))
+    calls = calls_of(spec)
+    files = {
+        "types.py": render_types(spec, calls),
+        "_resources.py": render_resources(spec, calls, json.loads(NAMES.read_text(encoding="utf-8"))),
+        "_tools.py": render_tools(calls),
+    }
+    for name, text in files.items():
+        path, done = OUT / name, formatted(name, text)
+        if "--check" not in arguments:
+            path.write_text(done, encoding="utf-8")
+        elif not path.exists() or path.read_text(encoding="utf-8") != done:
+            fail(f"src/novitora/{name} is out of date. Run `uv run python scripts/generate.py`.")
+    print(f"generate: {', '.join(files)} {'are up to date' if '--check' in arguments else 'written'}")
 
 
 if __name__ == "__main__":
-    main()
+    main(set(sys.argv[1:]))

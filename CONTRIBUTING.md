@@ -12,18 +12,21 @@ uv sync
 uv run ruff check .
 uv run ruff format --check .
 uv run pyright
-uv run pytest
+uv run pytest -n 4
 scripts/build.sh && uv run python scripts/dist_check.py
 ```
 
-`uv run pytest -m live tests/live` runs real conversions on that key's account against the production API and needs
-`NOVITORA_API_KEY`.
+`uv run pytest -m live tests/live` runs real jobs against the production API. It needs `NOVITORA_API_KEY`; a test key is
+enough and costs nothing.
 
-The wire types in `src/novitora/_types.py` come from `openapi/openapi.json` and are never edited by hand. When the API
-changes, run `python scripts/generate.py --fetch` and update the client to match.
+`types.py`, `_resources.py` and `_tools.py` in `src/novitora/` come from `openapi/openapi.json` and `names.json` and are
+never edited by hand. When the API changes, run `uv run python scripts/generate.py --fetch`.
 
 ## Commits and releases
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:` for a new feature,
 `fix:` for a bug fix, `docs:`, `test:`, `chore:` and so on. Releases are made from `main` automatically: a `feat`
-publishes a minor version, a `fix` a patch.
+publishes a minor version, a `fix` a patch. A breaking change stops the release: a new first number is decided by a
+person first.
+
+What more there is to say about a release goes into `.release/notes/<version>.md`. It becomes part of its notes.

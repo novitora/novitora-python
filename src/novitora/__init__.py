@@ -1,143 +1,70 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
 # MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
-"""The official Python library for the Novitora file conversion API.
+"""The official Python library for the Novitora API.
 
->>> from novitora import Novitora
+>>> from novitora import Novitora, from_path, save
 >>> client = Novitora()  # reads NOVITORA_API_KEY
->>> client.convert("report.docx", to="pdf").save("report.pdf")
+>>> job = client.run("convert", {"file": from_path("invoice.docx"), "to": "pdf"})
+>>> save(client.download(job), "invoice.pdf")
 """
 
-from ._client import (
-    DEFAULT_MAX_WAIT,
-    AsyncConversion,
-    AsyncNovitora,
-    Conversion,
-    FileInput,
-    Novitora,
-    OperationFile,
-    PendingJob,
-)
+from . import types
+from ._client import AsyncNovitora, Novitora, has_ended
+from ._download import AsyncDownload, Download, DownloadSource, save
 from ._errors import (
     APIConnectionError,
     APIError,
     APITimeoutError,
     AuthenticationError,
-    BadRequestError,
     ConflictError,
-    ConversionFailedError,
-    FileImportError,
-    InternalServerError,
-    JobTimeoutError,
+    InvalidRequestError,
+    JobFailedError,
     NotFoundError,
     NovitoraError,
-    PayloadTooLargeError,
     PaymentRequiredError,
     PermissionDeniedError,
     RateLimitError,
-    UnprocessableEntityError,
-    UnsupportedMediaTypeError,
+    ServerError,
     WebhookVerificationError,
 )
-from ._types import (
-    API_SPEC_VERSION,
-    CompressImageOptions,
-    CompressPdfOptions,
-    ConversionOptions,
-    ConversionPair,
-    ConvertAcceptedResponse,
-    ConvertCompletedResponse,
-    CreditsResponse,
-    DeleteFilesResponse,
-    FormatsResponse,
-    ImagesToPdfOptions,
-    JobStatusResponse,
-    MergeOptions,
-    MetadataDetails,
-    MetadataField,
-    MetadataReport,
-    Notice,
-    OcrOptions,
-    OperationInfo,
-    RemoveBackgroundOptions,
-    RemoveMetadataOptions,
-    SignedUrlResponse,
-    SplitOptions,
-    UpscaleOptions,
-    WebhookDelivery,
-    WebhookEndpoint,
-    WebhookEndpointWithSecret,
-    WebhookResendResponse,
-)
+from ._files import File, FileInput, LocalFile, from_path
+from ._pages import AsyncPages, Page, Pages
+from ._steps import RequestOptions
 from ._version import __version__
-from ._webhooks import (
-    WEBHOOK_SIGNATURE_HEADER,
-    WEBHOOK_TOLERANCE,
-    WebhookEvent,
-    WebhookEventData,
-    verify_webhook,
-)
+from ._webhooks import verify_webhook
 
 __all__ = [
     "APIConnectionError",
     "APIError",
     "APITimeoutError",
-    "API_SPEC_VERSION",
-    "AsyncConversion",
+    "AsyncDownload",
     "AsyncNovitora",
+    "AsyncPages",
     "AuthenticationError",
-    "BadRequestError",
-    "CompressImageOptions",
-    "CompressPdfOptions",
     "ConflictError",
-    "Conversion",
-    "ConversionFailedError",
-    "ConversionOptions",
-    "ConversionPair",
-    "ConvertAcceptedResponse",
-    "ConvertCompletedResponse",
-    "CreditsResponse",
-    "DEFAULT_MAX_WAIT",
-    "DeleteFilesResponse",
-    "FileImportError",
+    "Download",
+    "DownloadSource",
+    "File",
     "FileInput",
-    "FormatsResponse",
-    "ImagesToPdfOptions",
-    "InternalServerError",
-    "JobStatusResponse",
-    "JobTimeoutError",
-    "MergeOptions",
-    "MetadataDetails",
-    "MetadataField",
-    "MetadataReport",
+    "InvalidRequestError",
+    "JobFailedError",
+    "LocalFile",
     "NotFoundError",
-    "Notice",
     "Novitora",
     "NovitoraError",
-    "OcrOptions",
-    "OperationFile",
-    "OperationInfo",
-    "PayloadTooLargeError",
+    "Page",
+    "Pages",
     "PaymentRequiredError",
-    "PendingJob",
     "PermissionDeniedError",
     "RateLimitError",
-    "RemoveBackgroundOptions",
-    "RemoveMetadataOptions",
-    "SignedUrlResponse",
-    "SplitOptions",
-    "UnprocessableEntityError",
-    "UnsupportedMediaTypeError",
-    "UpscaleOptions",
-    "WEBHOOK_SIGNATURE_HEADER",
-    "WEBHOOK_TOLERANCE",
-    "WebhookDelivery",
-    "WebhookEndpoint",
-    "WebhookEndpointWithSecret",
-    "WebhookEvent",
-    "WebhookEventData",
-    "WebhookResendResponse",
+    "RequestOptions",
+    "ServerError",
     "WebhookVerificationError",
     "__version__",
+    "from_path",
+    "has_ended",
+    "save",
+    "types",
     "verify_webhook",
 ]

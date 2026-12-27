@@ -1,15 +1,9 @@
 # Novitora Python library
 
-> [!IMPORTANT]
-> The beta preview of the Novitora API has ended. Calls answer 404 until the new version of the API opens, and that
-> version will need a new API key. We are preparing a release of this library for it. The
-> [API changelog](https://novitora.com/docs/api/changelog) says what has ended.
-
 [![PyPI](https://img.shields.io/pypi/v/novitora)](https://pypi.org/project/novitora/)
 
-The official Python library for the [Novitora API](https://novitora.com/docs/api). Use it to convert files between
-formats from your own code: documents, images, audio, video, ebooks and more. It has a synchronous and an `asyncio`
-client, and full type hints.
+The official library for the [Novitora API](https://novitora.com/docs/api): convert, compress, merge, split and edit
+documents, images, audio and video from your own code. With and without `asyncio`, and with full type hints.
 
 ## Install
 
@@ -17,368 +11,258 @@ client, and full type hints.
 pip install novitora
 ```
 
-It needs Python 3.10 or later.
+Python 3.10 or later. Take 3.11 or later if you can: for 3.10 nobody mends security holes any more.
 
-## Usage
+## Start
 
-Create an API key on your [Novitora API keys page](https://novitora.com/account/api-keys) and set it as `NOVITORA_API_KEY`.
+Make a key on your [API keys page](https://novitora.com/account/api-keys) and set it as `NOVITORA_API_KEY`.
 
 ```python
-from novitora import Novitora
+from novitora import Novitora, from_path, save
 
 client = Novitora()  # reads NOVITORA_API_KEY
 
-result = client.convert("report.docx", to="pdf")
-result.save("report.pdf")
+job = client.run("convert", {"file": from_path("invoice.docx"), "to": "pdf"})
+save(client.download(job), "invoice.pdf")
 ```
 
-`file` can be a path, `bytes`, or an open binary file. The source format comes from the file name's extension; pass
-`from_` when there is none:
+`run()` sends the file, waits until the job ends, and gives you the job, a plain `dict`. If the connection breaks it
+repeats the request, and never makes a second job.
 
-```python
-with open("photo", "rb") as f:
-    jpg = client.convert(f, filename="photo", from_="heic", to="jpg").read()
-```
-
-`convert()` waits until the file is ready, so you get the result back even when a conversion runs longer than one
-HTTP request. The result keeps the API's answer:
-
-```python
-result.file_id  # "f4c1..."
-result.file_name  # "report.pdf"
-result.download_link  # works without a key for an hour; save the file
-```
-
-Use the client as a context manager, or call `client.close()`, to close its connections.
-
-### Async
+With `asyncio` the names are the same:
 
 ```python
 import asyncio
-from novitora import AsyncNovitora
+from novitora import AsyncNovitora, from_path, save
 
 
 async def main() -> None:
     async with AsyncNovitora() as client:
-        result = await client.convert("slides.pptx", to="pdf")
-        await result.save("slides.pdf")
+        job = await client.run("convert", {"file": from_path("invoice.docx"), "to": "pdf"})
+        await save(client.download(job), "invoice.pdf")
 
 
 asyncio.run(main())
 ```
 
-### Conversion options
+## Every tool
 
-Some conversions take options, such as a width for images or a bitrate for audio. Ask the API which ones a pair
-accepts:
+The first value is the tool, the second its fields, with the names from the [docs](https://novitora.com/docs/api). Your
+editor knows them all.
 
 ```python
-pairs = client.formats.list()["conversions"]
-print(next(p["options"] for p in pairs if p["source"] == "png" and p["target"] == "webp"))
+client.run("merge-pdf", {"files": [from_path("cover.pdf"), from_path("report.pdf")]})
+client.run("compress-pdf", {"file": "https://novitora.com/samples/offer.pdf"})
+client.run("remove-background", {"file": from_path("photo.jpg")})
 
-client.convert("photo.png", to="webp", options={"resizeWidth": 1200, "stripMetadata": True})
+facts = client.run("file-info", {"file": from_path("report.pdf")})["data"]
+if facts:
+    print(facts["page_count"])
 ```
 
-`formats.list()` needs no API key.
+A tool that is newer than your version of this library works too, by its name.
 
-A GIF made from a video takes its frames a second from `frameRate` (1 to 30). A video converted to MP4, WebM, MKV
-or MOV keeps one sound track unless you pass `keepAllAudio`, and its text subtitles only with `keepSubtitles`:
+### What a file can be
+
+| You give                                   | It means                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------- |
+| `from_path("invoice.docx")`                | A file on this machine                                              |
+| `"https://…"`                              | A link. The API fetches it                                          |
+| `"file_…"`, `"job_…"`                      | A file or a job you already have                                    |
+| A job, or one of its `outputs`             | The result of one tool goes into the next, also before it has ended |
+| `File(data, "photo.heic")`                 | Bytes, or a file opened with `"rb"`, with a name                    |
+| Bytes, or a file opened with `"rb"`        | The file itself                                                     |
+
+Text is never read as a path. So an address that a visitor types can never make your server send one of its own files.
+
+Several tools for one file? Send it once:
 
 ```python
-client.convert("clip.mp4", to="gif", options={"frameRate": 15}).save("clip.gif")
-
-client.convert("film.mkv", to="mp4", options={"keepAllAudio": True, "keepSubtitles": True}).save("film.mp4")
+film = client.files.upload(from_path("film.mov"))
+client.run("convert", {"file": film, "to": "mp4"})
+client.run("convert", {"file": film, "to": "mp3"})
 ```
 
-### Long conversions
+Files of up to 20 MB in all travel with the job, and `jobs.delete()` deletes them with it. Bigger ones, those beside a
+link or an id, and those you upload are sent on their own; `files.delete(id)` deletes such a file before its 24 hours
+are over. The job has the id in `inputs`.
 
-By default `convert()` waits up to 30 minutes (`max_wait`, in seconds). You can also return as soon as the API has
-accepted the file and pick the job up later:
+## Wait, or don't
 
 ```python
-from novitora import PendingJob
+from novitora import has_ended
 
-job = client.convert("lecture.mp4", to="mp3", wait=False)
-if isinstance(job, PendingJob):
-    # ... later, perhaps in another process
-    result = client.jobs.wait(job.file_id, max_wait=3600, notice=job.notice)
-    result.save("lecture.mp3")
+# Up to a minute. Then you get the job as it is, and wait() goes on.
+job = client.run("convert", {"file": from_path("film.mov"), "to": "mp4"}, max_wait=60)
+if not has_ended(job):
+    job = client.wait(job)
+
+# Not at all. Wait later, also in another program: the id is enough.
+started = client.start("convert", {"file": from_path("film.mov"), "to": "mp4"})
+client.wait(started["id"])
 ```
 
-`jobs.retrieve(file_id)` reads a job's status once, and `jobs.delete_files(file_id)` deletes the uploaded and
-converted files as soon as you have what you need.
-
-### Signed URLs
-
-A signed URL lets a script, an agent or another service run one kind of conversion without seeing your API key. Make it on
-your server:
+## Save the result
 
 ```python
-signed = client.sign(from_="png", to="webp", expires_in=600)
+save(client.download(job), "out/")  # a folder, made when it is missing: the file keeps its name
+data = client.download(job).bytes()
+for file in client.jobs.outputs(job["id"]):
+    save(client.download(file), "out/")
 ```
 
-and use it anywhere, with no key:
+A job with several files gives a ZIP, and the loop gives them one by one: `job["outputs"]` has only the first 100. A
+download that breaks goes on where it stopped. Results are deleted after 24 hours.
+
+## Never pay twice
+
+Each call of `run()` has a repeat key of its own, which covers the repeats inside that call. If your whole program may
+run twice, give a key that names the work:
 
 ```python
-with Novitora(api_key="") as keyless:
-    keyless.convert("photo.png", signed_url=signed["url"]).save("photo.webp")
+client.run("convert", {"file": from_path("invoice.docx"), "to": "pdf"}, idempotency_key="order-1042")
 ```
 
-### Files at an address
+The same key with the same file and fields gives the same job, for at least 24 hours.
 
-Pass `file_url` instead of a file and the API fetches the file itself, so it never passes through your server. The
-source format comes from the address's extension; pass `from_` when it has none:
-
-```python
-client.convert(file_url="https://example.com/reports/q3.docx", to="pdf")
-client.convert(file_url="https://example.com/download?id=42", from_="docx", to="pdf")
-```
-
-When the API cannot fetch it, you get a `FileImportError` whose `reason` says why: `URL_REFUSED` (not a public
-address), `URL_UNREACHABLE`, `URL_HTTP_ERROR`, `URL_WRONG_TYPE`, `URL_TIMEOUT`, `URL_TOO_MANY_REDIRECTS`, `URL_EMPTY`,
-`URL_DRIVE_CONFIRMATION`, `URL_TOO_LARGE` or `IMPORT_FAILED`.
-
-### Other operations
-
-Merging PDFs, splitting one, OCR, compressing a PDF or an image, turning images into a PDF and removing a photo's
-metadata are operations. List them and their options, then run one:
+When the connection stays broken, or something on our side does, nobody can tell whether the job was started. The error
+has the key, so you can make the same call again later:
 
 ```python
-client.operations.list()  # needs no API key
-
-client.operations.run("merge", files=["cover.pdf", "report.pdf"]).save("merged.pdf")
-client.operations.run("ocr", file="scan.png", options={"language": "deu"}).save("scan.pdf")
-
-photo = client.operations.run("remove-metadata", file="photo.jpg")
-photo.save("clean.jpg")
-if photo.data:
-    print(photo.data["removed"])  # what came out: the location, camera, author, dates and more, with their values
-    print(photo.data["left"])  # what is still in the file, such as its colour profile
-```
-
-Name bytes or a stream in `files` as `(filename, file)`. `run()` waits like `convert()`, takes the same `wait`
-arguments and raises the same errors. `MergeOptions`, `OcrOptions` and the other `...Options` types list each
-operation's options.
-
-### Webhooks
-
-Instead of waiting, the API can POST to your server when a job ends. Give one job its own address:
-
-```python
-client.convert(
-    "lecture.mp4",
-    to="mp3",
-    wait=False,
-    webhook_url="https://example.com/hooks/novitora",
-    webhook_secret=os.environ["NOVITORA_WEBHOOK_SECRET"],  # 16 to 256 characters of your choice
-)
-```
-
-or register an endpoint that gets every job of the key (at most 5 a key):
-
-```python
-endpoint = client.webhooks.create("https://example.com/hooks/novitora")
-endpoint["secret"]  # "whsec_...": shown only now, so store it
-
-client.webhooks.list()
-client.webhooks.deliveries(limit=20)  # what each endpoint answered
-client.webhooks.delete(endpoint["id"])
-```
-
-Endpoint deliveries always carry an `X-Novitora-Signature` header; per-job `webhook_url` deliveries carry it when you pass
-`webhook_secret`. Check it with `verify_webhook()` against the raw body, before parsing it, and answer 400 when it raises:
-
-```python
-from novitora import WebhookVerificationError, verify_webhook
-
-
-@app.post("/hooks/novitora")  # Flask
-def novitora_hook():
-    try:
-        event = verify_webhook(
-            request.get_data(), request.headers.get("X-Novitora-Signature"), os.environ["NOVITORA_WEBHOOK_SECRET"]
-        )
-    except WebhookVerificationError:
-        return "", 400
-    if event["type"] == "job.completed":
-        print(event["data"]["fileId"], event["data"]["downloadLink"])
-    return "", 200
-```
-
-It refuses a signature older or newer than 5 minutes. A delivery can arrive more than once, so skip an event `id` you
-have already handled.
-
-### Credits
-
-Read the credits left in the API wallet for your key's account:
-
-```python
-from novitora import NotFoundError, Novitora
-
-client = Novitora()
+from novitora import APIConnectionError, ServerError
 
 try:
-    wallet = client.credits.retrieve()
-    print(f"Credits left: {wallet['balance']} (top up at {wallet['topUpUrl']})")
-except NotFoundError:
-    print("This key has no API wallet, or the API wallet is not enabled.")
+    client.run("convert", {"file": from_path("invoice.docx"), "to": "pdf"})
+except (APIConnectionError, ServerError) as error:
+    # With a job on it, the work has begun, so wait on. Without one, the key keeps it from being done twice.
+    if error.job:
+        client.wait(error.job)
+    else:
+        client.run("convert", {"file": from_path("invoice.docx"), "to": "pdf"}, idempotency_key=error.idempotency_key)
 ```
 
-`credits.retrieve()` is available on `AsyncNovitora` too (`await client.credits.retrieve()`). It requires an API key
-(signed URLs cannot read the wallet) and raises `NotFoundError` (404) when the API wallet is switched off or the key has
-no API wallet.
+## Webhooks
+
+```python
+import os
+
+from flask import Flask, request
+from novitora import WebhookVerificationError, verify_webhook
+
+app = Flask(__name__)
+
+
+@app.post("/hooks/novitora")
+def novitora_hook():
+    try:
+        event = verify_webhook(request.get_data(), request.headers, secret=os.environ["NOVITORA_WEBHOOK_SECRET"])
+    except WebhookVerificationError:
+        return "no", 400
+    if event["type"] == "job.succeeded":
+        print(event["data"]["id"], event["data"]["download_url"])
+    return "ok"
+```
+
+Give it the body as it arrived, before anything parses it: `request.get_data()` in Flask, `request.body` in Django,
+`await request.body()` in FastAPI. The same event can come twice, so skip an `id` you have had.
+
+`client.webhooks.create({"url": …, "events": …})` makes a webhook that hears about all your jobs. Its `secret` is in that
+answer and is not shown again. To hear about a single job, name an address in its `webhook_url`: those calls are signed
+with another secret, the one in `client.jobs.webhook_secret()`.
+
+Want no secret to keep? After `pip install "novitora[public-keys]"`, pass
+`public_keys=client.webhooks.public_keys()["public_keys"]`, and as `endpoint_id` the webhook's `id`, or for a job's own
+`webhook_url` the `webhook_endpoint_id` of `client.account.get()`.
+
+## Everything else
+
+```python
+for job in client.jobs.list(status="failed"):  # all of them; .page() gives the first page
+    print(job["id"], job["error"])
+
+client.jobs.cancel(started["id"])
+client.jobs.delete(started["id"])  # the job, its results and the files that came with it
+client.tools.get("convert", from_format="docx", to="pdf")  # options and price
+client.account.get()  # credits and limits
+```
+
+Also `files`, `formats`, `webhooks`, `deliveries` and `passes`. `client.request("GET", "/v1/…")` makes any other call.
+
+## In a web page
+
+Never put an API key into a page. Make a pass on your server and give the page its `token`; the
+[Node.js library](https://www.npmjs.com/package/@novitora/sdk) runs there:
+
+```python
+token = client.passes.create({"tools": ["convert"], "max_credits": 5})["token"]
+```
 
 ## Errors
 
-Every error the library raises is a `NovitoraError`. When the API answers with an error status you get an `APIError`
-subclass that names it:
+All of them are a `NovitoraError`.
+
+| Error                                   | When                                                                       |
+| --------------------------------------- | -------------------------------------------------------------------------- |
+| `JobFailedError`                        | The job failed or was canceled. `job` and `code` say more. It cost nothing |
+| `InvalidRequestError`                   | 400, 413, 415, 422: `param` names the field                                |
+| `AuthenticationError`                   | 401: the key is wrong or over                                              |
+| `PaymentRequiredError`                  | 402: no credits, or a cap is reached                                       |
+| `PermissionDeniedError`                 | 403: this key may not do that                                              |
+| `NotFoundError`, `ConflictError`        | 404, 409                                                                   |
+| `RateLimitError`                        | 429: `retry_after` says in how many seconds to come back                   |
+| `ServerError`                           | 5xx: our fault. `job` or `idempotency_key` lead on, see above              |
+| `APIError`                              | Any other, such as 410: we had to take the tool away                       |
+| `APIConnectionError`, `APITimeoutError` | No answer. `job` or `idempotency_key` lead on, see above                   |
+
+Each `APIError` has `message`, `status`, `code`, `param`, `retryable`, `docs_url` and `request_id`. New codes can
+appear.
+
+## Settings
 
 ```python
-from novitora import APIError, ConversionFailedError, PaymentRequiredError, RateLimitError
+import os
 
-try:
-    client.convert("scan.pdf", to="docx")
-except ConversionFailedError as error:
-    print("The file could not be converted:", error, error.reason)
-except PaymentRequiredError as error:
-    print("Payment required:", error.reason or error.code or error)
-except RateLimitError:
-    print("Slow down")
-except APIError as error:
-    print(error.status_code, error, "request", error.request_id)
-```
-
-| Status    | Error                                     |
-| --------- | ----------------------------------------- |
-| 400       | `BadRequestError`                         |
-| 401       | `AuthenticationError`                     |
-| 402       | `PaymentRequiredError`                    |
-| 403       | `PermissionDeniedError`                   |
-| 404       | `NotFoundError`                           |
-| 409       | `ConflictError`                           |
-| 413       | `PayloadTooLargeError`                    |
-| 415       | `UnsupportedMediaTypeError`               |
-| 422       | `UnprocessableEntityError`                |
-| 429       | `RateLimitError`                          |
-| 5xx       | `InternalServerError`                     |
-| no answer | `APIConnectionError`, `APITimeoutError`   |
-
-A conversion the API ran but could not finish raises `ConversionFailedError`, and a job that is still running when
-`max_wait` runs out raises `JobTimeoutError` with its `file_id`, so you can wait again. A file the API could not fetch
-from `file_url` raises `FileImportError` (400, 413 or 500) instead of the status's own class. Every `APIError` exposes
-`reason`, `limit` and `retry_after` when the API sent them. Quote `request_id` when you ask us about a failed request.
-
-### Refusal codes
-
-When the API refuses to start a job before any work begins, nothing is charged and `reason` tells the refusals apart:
-
-| Status | Error                                        | `reason`                  | Details                                                                                                                                            |
-| ------ | -------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 402    | `PaymentRequiredError`                       | `WALLET_EMPTY`            | The key's API wallet does not have enough credits left for the job. `limit` has `wallet`, `needed`, `balance` and `topUpUrl` (where an admin adds credits). |
-| 403    | `PermissionDeniedError`                      | `INSUFFICIENT_SCOPE`      | The key does not hold the scope the call needs (`read`, `convert`, `operations`, `files:delete` or `webhooks`); any call can get it, not only jobs. `limit` has `scope` (the one needed) and `granted` (what the key holds). A team member adds it at https://novitora.com/account/api-keys. |
-| 403    | `PermissionDeniedError`                      | `KEY_HAS_NO_WALLET`       | The key spends no API wallet (made before API wallets, its maker left the team, or the team was deleted). `limit` has `wallet` and `topUpUrl` (where to make a new key as a current member of a team with an API wallet). |
-| 429    | `RateLimitError`                             | `TOO_MANY_JOBS_IN_FLIGHT` | Account already has as many jobs queued or running as it may. `limit` has `load` (`all`, `heavy` or `gpu`), `jobsInFlight` and `maxJobsInFlight`.  |
-| 429    | `RateLimitError`                             | `MONTHLY_LIMIT_REACHED`   | Monthly API calls are used up until the first of the next month (UTC); answered only until API jobs are paid for from the API wallet.              |
-| 429    | `RateLimitError`                             | *(none)*                  | Over the key's calls this minute. Wait `retry_after` seconds.                                                                                      |
-| 503    | `InternalServerError` (`status_code == 503`) | `CREDITS_UNAVAILABLE`     | The API wallet could not be checked just then, so nothing was held or charged. Wait `retry_after` (60 s) and retry.                                |
-| 503    | `InternalServerError` (`status_code == 503`) | `UPLOAD_CHECKS_BUSY`      | Every reader that checks uploaded files is in use, so the file has not been checked yet. Wait `retry_after` seconds and retry.                     |
-| 503    | `InternalServerError` (`status_code == 503`) | *(none)*                  | A service the API needs was busy or could not be reached. Retry shortly.                                                                           |
-
-`WALLET_EMPTY`, `KEY_HAS_NO_WALLET` and `CREDITS_UNAVAILABLE` are answered only while API jobs are paid for from the
-API wallet. Every 429, `CREDITS_UNAVAILABLE` and `UPLOAD_CHECKS_BUSY` carry a `Retry-After` header
-(`error.retry_after`, in seconds).
-
-Pass `wait=False` when you want to distinguish a refusal to start a job from a transient error while polling its status:
-
-```python
-from novitora import (
-    InternalServerError,
-    Novitora,
-    PaymentRequiredError,
-    PendingJob,
-    PermissionDeniedError,
-    RateLimitError,
+client = Novitora(
+    api_key=os.environ["MY_KEY"],  # or a function that gives one
+    base_url="https://gateway.example.com/novitora",  # or NOVITORA_BASE_URL
+    timeout=60,  # one request, in seconds
+    retries=False,  # never send anything twice
+    proxy="http://proxy.example.com:8080",  # or HTTPS_PROXY and NO_PROXY
 )
-
-client = Novitora()
-job = None
-try:
-    job = client.convert("scan.pdf", to="docx", wait=False)
-except PaymentRequiredError as error:
-    if error.reason == "WALLET_EMPTY":
-        limit = error.limit or {}
-        print(
-            f"API wallet empty (need {limit.get('needed')}, left {limit.get('balance')}). Top up at {limit.get('topUpUrl')}"
-        )
-    else:
-        raise
-except PermissionDeniedError as error:
-    if error.reason == "KEY_HAS_NO_WALLET":
-        limit = error.limit or {}
-        print(f"This key spends no API wallet. Create a new key at {limit.get('topUpUrl')}")
-    else:
-        raise
-except RateLimitError as error:
-    if error.reason == "TOO_MANY_JOBS_IN_FLIGHT":
-        limit = error.limit or {}
-        print("Concurrent job cap reached:", limit.get("load"), "retry in", error.retry_after, "s")
-    elif error.reason == "MONTHLY_LIMIT_REACHED":
-        print("Monthly calls used up; resets in", error.retry_after, "s")
-    else:
-        print("Per-minute rate limit; retry in", error.retry_after, "s")
-except InternalServerError as error:
-    if error.status_code == 503 and error.reason == "CREDITS_UNAVAILABLE":
-        print("API wallet check unavailable; retry in", error.retry_after or 60, "s")
-    elif error.status_code == 503 and error.reason == "UPLOAD_CHECKS_BUSY":
-        print("Upload checks busy; retry in", error.retry_after, "s")
-    elif error.status_code == 503 and error.retry_after is not None:
-        print("Service temporarily busy; retry in", error.retry_after, "s")
-    elif error.status_code == 503:
-        print("Service temporarily busy; retry shortly")
-    else:
-        raise
-
-if job is not None:
-    result = client.jobs.wait(job.file_id) if isinstance(job, PendingJob) else job
-    result.save("scan.docx")
 ```
 
-## Retries and timeouts
+A request is tried three times at most: after a lost connection, a 5xx or a 429. A pause of more than a minute goes to
+you. Waiting for a job goes on through a break of five minutes, or for as long as `max_wait` says.
 
-Requests that are safe to repeat (reading a job, listing formats, reading credits, deleting files) are retried twice on connection
-errors and on 408, 429 and 5xx answers other than 501, with a short exponential backoff that honours `Retry-After` up
-to 60 seconds. Starting a conversion or an operation is retried only when the API refused it before starting (429 and
-503), so a file is never converted twice. That covers `TOO_MANY_JOBS_IN_FLIGHT`, per-minute 429s, `CREDITS_UNAVAILABLE`,
-`UPLOAD_CHECKS_BUSY` and transient 503s: the library waits the `Retry-After` it gives (up to 60 seconds), and once
-retries run out — or immediately when `Retry-After` is longer, as with `MONTHLY_LIMIT_REACHED` — raises the matching
-error with `reason`, `limit` and `retry_after`. Each HTTP request may take 5 minutes.
+Make one client and keep it: several threads, event loops and forked processes can share it. A `with` block, or
+`close()`, closes its connections.
 
-```python
-client = Novitora(max_retries=4, timeout=60)
-```
+The library uses the proxy and the certificates of the system. `ssl_context` takes an `ssl.SSLContext` of your own, for
+a client certificate. A SOCKS proxy needs `pip install "novitora[socks]"`. A `base_url` with `http://` sends the key and
+the files unencrypted: that is for a test, or for your own network.
 
-## Configuration
+## From 1.3 or earlier
 
-| Argument          | Default                                              |                                          |
-| ----------------- | ---------------------------------------------------- | ---------------------------------------- |
-| `api_key`         | `NOVITORA_API_KEY`                                   | `""` for signed URLs and `formats.list()` |
-| `base_url`        | `NOVITORA_BASE_URL`, then `https://api.novitora.com` |                                          |
-| `timeout`         | 300                                                  | seconds per HTTP request                 |
-| `max_retries`     | 2                                                    |                                          |
-| `default_headers` |                                                      | sent with every request                  |
-| `http_client`     |                                                      | your own `httpx.Client` (or `AsyncClient`) |
+Those releases speak our old API, which is gone.
 
-## Versioning
+| Until 1.3                                     | Since 1.4                                                      |
+| --------------------------------------------- | -------------------------------------------------------------- |
+| `client.convert("a.docx", to="pdf")`          | `client.run("convert", {"file": from_path("a.docx"), "to": "pdf"})` |
+| `client.convert(file_url=…, to="pdf")`        | `client.run("convert", {"file": "https://…", "to": "pdf"})`    |
+| `client.operations.run("merge", files=files)` | `client.run("merge-pdf", {"files": files})`                    |
+| `wait=False`, then `jobs.wait(file_id)`       | `client.start(…)`, then `client.wait(id)`                      |
+| `result.save(path)`                           | `save(client.download(job), path)`                             |
+| `client.credits.retrieve()`                   | `client.account.get()`                                         |
+| `client.sign()`                               | `client.passes.create({…})`                                    |
+| `http_client=httpx.Client(proxy=…)`           | `proxy=…`, `ssl_context=…`                                     |
+| `verify_webhook(body, header, secret)`        | `verify_webhook(body, headers, secret=secret)`                 |
 
-The package follows semantic versioning. Its major version follows the API's (`/v1`), and `API_SPEC_VERSION` says
-which build of the API's OpenAPI document the types come from. The Node.js library is
-[`@novitora/sdk`](https://www.npmjs.com/package/@novitora/sdk), and the command-line tool is
-[`novitora`](https://www.npmjs.com/package/novitora).
+You need a key that begins with `nvt_`. Make one on your [API keys page](https://novitora.com/account/api-keys).
 
 ## Support
 
-Questions and bugs: [GitHub issues](https://github.com/novitora/novitora-python/issues) or the [help page](https://novitora.com/docs/api/help).
-Security reports: see [SECURITY.md](SECURITY.md).
+Questions and bugs: [GitHub issues](https://github.com/novitora/novitora-python/issues) or the
+[help page](https://novitora.com/docs/api/help). Security reports: see [SECURITY.md](SECURITY.md).
 
 ## License
 

@@ -1,6 +1,6 @@
 # novitora (Python SDK)
 
-> Official Python SDK (`novitora` on PyPI) for the Novitora file conversion API (`https://api.novitora.com/v1`), with synchronous and `asyncio` clients, published by Uptraff Ltd (`https://novitora.com`).
+> Official Python library (`novitora` on PyPI) for the Novitora API (`https://api.novitora.com/v1`): converts, compresses, merges, splits and edits files, with a synchronous and an `asyncio` client. Published by Uptraff Ltd (`https://novitora.com`).
 
 ## Documentation and Key Files
 

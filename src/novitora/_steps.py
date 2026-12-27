@@ -1,0 +1,475 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
+# MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
+"""What a request does, without saying how, so both clients share every line of it.
+
+A flow is a generator. It yields a step ("send this", "sleep that long"), gets the step's result back, and returns its
+own. ``_runners.py`` carries the steps out: once with plain calls and threads, once with ``async``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import math
+import os
+import platform
+import random
+import re
+import sys
+import uuid
+from dataclasses import dataclass, field
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Awaitable,
+    Callable,
+    Dict,
+    Generator,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+    TypeGuard,
+    TypeVar,
+    Union,
+    cast,
+)
+from urllib.parse import quote, urlencode
+
+from ._errors import (
+    APIConnectionError,
+    APITimeoutError,
+    NovitoraError,
+    did_nothing,
+    is_broken,
+    make_api_error,
+    retry_after_seconds,
+)
+from ._version import __version__
+
+if sys.version_info >= (3, 11):
+    from typing import TypedDict
+else:
+    from typing_extensions import TypedDict
+
+if TYPE_CHECKING:
+    from ._files import Body
+
+T = TypeVar("T")
+ApiKey = Union[str, Callable[[], Union[str, Awaitable[str]]]]
+
+DEFAULT_BASE_URL = "https://api.novitora.com"
+CHANGELOG = "https://novitora.com/docs/api/changelog"
+DEFAULT_TIMEOUT = 60.0
+LONGEST_TIMEOUT = 2_000_000.0
+"""A socket cannot count much further."""
+TRIES = 3
+"""Three tries in all, and only here: nothing below repeats as well."""
+LONGEST_PAUSE = 60.0
+"""A longer pause goes to the caller: a daily limit can ask for hours."""
+PAUSES = (1.0, 4.0, 8.0, 15.0, 30.0)
+"""One request gets the first two. Waiting for a job goes on through a longer break, with all of them."""
+SLOWEST_BYTES_PER_SECOND = 16_000
+"""Slower than this and an upload counts as stuck. It is what the API allows: we never give up before it does."""
+
+ADDRESS = re.compile(r"https?://(\[[^\]/]+\]|[^/?#@:\s]+)(:\d+)?(/[^?#\s]*)?", re.IGNORECASE)
+HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9a-z-]+:[\t\x20-\x7e]*")
+
+log = logging.getLogger("novitora")
+warned: Set[str] = set()
+"""What was said to be outdated. Once in a program's life, however many clients it makes."""
+
+
+class RequestOptions(TypedDict, total=False):
+    """What every call takes besides its own fields. ``None`` is the same as left out."""
+
+    idempotency_key: Optional[str]
+    """Names this piece of work, so that a repeat never does it twice. A new one for each call when left out."""
+    timeout: Optional[float]
+    """Seconds this request may take, more than 0."""
+    retries: Optional[bool]
+    """``False`` never sends this request twice."""
+    headers: Optional[Mapping[str, str]]
+
+
+@dataclass
+class Call:
+    method: str
+    path: str
+    """A path on the API's address, or the whole address of an upload or a result, which never gets the key."""
+    query: Mapping[str, Any] = field(default_factory=lambda: cast(Dict[str, Any], {}))
+    json: Any = field(default=None, repr=False)
+    body: Optional[Body] = None
+    headers: Mapping[str, str] = field(default_factory=lambda: cast(Dict[str, str], {}))
+    auth: bool = True
+    takes_key: bool = False
+    """The call takes a repeat key, so it can always be sent again."""
+    only_refused: bool = False
+    """Doing it twice would matter, so it is sent again only when the API said it did nothing."""
+    hold: float = 0
+    """Seconds the API may hold the answer. They come on top of the time limit."""
+
+
+@dataclass
+class Answer:
+    status: int
+    headers: Mapping[str, str]
+    """Their names are in lower case."""
+    content: bytes = field(repr=False)
+    response: Any = None
+    """Still open, and ``content`` empty, when ``Send.stream`` was set and it went well."""
+    chunks: Any = None
+    """What ``NextChunk`` takes, for the same case."""
+    tried: int = 1
+    """How many tries it took to get here."""
+
+
+class Broken(Exception):
+    """The connection broke, or something else than the API answered: nobody knows whether the request got there."""
+
+
+class Late(Broken):
+    """The time of the request was over."""
+
+
+class Secret:
+    """The API key. Many programs log the variables of an error, so it does not show itself."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def __repr__(self) -> str:
+        return "<API key>"
+
+
+@dataclass
+class Send:
+    """One request. Gives its ``Answer``, or raises ``Broken``."""
+
+    method: str
+    url: str
+    headers: Dict[str, str]
+    key: Optional[Secret]
+    """For the API's own address only."""
+    content: Union[bytes, Body, None] = field(repr=False)
+    timeout: float
+    stream: bool
+
+
+@dataclass
+class Sleep:
+    seconds: float
+
+
+@dataclass
+class Ask:
+    """Calls a function of the user's, which may be ``async`` in the async client."""
+
+    function: Callable[[], Any]
+
+
+@dataclass
+class NextChunk:
+    """The next bytes of an open response, or None at its end."""
+
+    chunks: Any
+
+
+@dataclass
+class Close:
+    response: Any
+
+
+@dataclass
+class Gated:
+    """A flow that sends a part of a file. Only a few of a client's run at the same time."""
+
+    flow: Flow[Any]
+
+
+@dataclass
+class All:
+    """Runs flows, a few at the same time. They keep their results and their errors themselves."""
+
+    flows: Sequence[Flow[None]]
+
+
+Step = Union[Send, Sleep, Ask, NextChunk, Close, Gated, All]
+Flow = Generator[Step, Any, T]
+
+
+def segment(value: str) -> str:
+    """One part of an address."""
+    if not isinstance(cast(object, value), str) or value in ("", ".", ".."):
+        raise NovitoraError(f"This is not an id or a name: {value!r}")
+    return quote(value, safe="")
+
+
+def pause_before(tried: int, headers: Optional[Mapping[str, str]] = None) -> Optional[float]:
+    """Seconds until the next try, or None when the caller has to decide. ``tried`` counts from 1."""
+    asked = None if headers is None else retry_after_seconds(headers)
+    if asked is not None:
+        # A bit more by chance, never less: many callers told the same second must not all come back in it.
+        return None if asked > LONGEST_PAUSE else asked + random.random() * max(0.25, asked / 10)  # noqa: S311
+    return PAUSES[min(tried, len(PAUSES)) - 1] * (0.75 + random.random() / 2)  # noqa: S311
+
+
+def is_number(value: object) -> TypeGuard[float]:
+    """True and False are none, although Python counts them as 1 and 0."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def check_timeout(value: object) -> float:
+    if not is_number(value) or not 0 < value < math.inf:
+        raise NovitoraError("timeout is a number of seconds, more than 0.")
+    return value
+
+
+def keyed(key: Optional[str], flow: Flow[T]) -> Flow[T]:
+    """Does a piece of work, and puts its repeat key on the error when it fails."""
+    try:
+        return (yield from flow)
+    except NovitoraError as error:
+        if key is not None:
+            error.idempotency_key = key
+        raise
+
+
+def new_repeat_key() -> str:
+    """A repeat key for one piece of work that has none."""
+    return f"sdk-{uuid.uuid4()}"
+
+
+def check_repeat_key(key: str) -> str:
+    """An empty key is a slip (a variable that was not set), and without a key a repeat would cost twice."""
+    if not isinstance(cast(object, key), str) or not re.fullmatch(r"[\x20-\x7e]{1,255}", key) or not key.strip():
+        raise NovitoraError("idempotency_key has to be 1 to 255 plain characters (ASCII).")
+    return key
+
+
+def upload_key(key: str, field: str, place: int) -> str:
+    """The key of an upload: made from the work's own key, the field, and the file's place in it."""
+    text = json.dumps([key, field, place], separators=(",", ":"), ensure_ascii=False)
+    return f"sdk-{hashlib.sha256(text.encode()).hexdigest()}"
+
+
+def surroundings() -> str:
+    """The language and the system, such as ``CPython/3.14.1; linux x86_64``: a fault can be in one of them alone."""
+    language = f"{platform.python_implementation()}/{platform.python_version()}"
+    return f"{language}; {sys.platform} {platform.machine()}"
+
+
+class Settings:
+    """What a client was made with."""
+
+    def __init__(
+        self,
+        api_key: Optional[ApiKey],
+        base_url: Optional[str],
+        timeout: Optional[float],
+        retries: bool,
+        headers: Optional[Mapping[str, str]],
+        user_agent: Optional[str],
+    ) -> None:
+        # An empty `base_url` is refused below: it is a setting that is missing, and would send the key to our address.
+        usual = os.environ.get("NOVITORA_BASE_URL", "").strip() or DEFAULT_BASE_URL
+        address = usual if base_url is None else base_url
+        # The docs write addresses with /v1 at the end, and every path here begins with it.
+        address = re.sub(r"/v1\Z", "", address.rstrip("/"))
+        # Ours with http:// is a slip, and would send the key in the open.
+        self.base_url = re.sub(r"\Ahttp:(?=//([^/]+\.)?novitora\.com([:/]|\Z))", "https:", address, flags=re.IGNORECASE)
+        if not ADDRESS.fullmatch(self.base_url):
+            # Without the address: it may have a password in it.
+            raise NovitoraError(
+                "base_url has to be a whole address, such as https://gateway.example.com/novitora, "
+                "without a name or a password in it."
+            )
+        self.timeout = DEFAULT_TIMEOUT if timeout is None else check_timeout(timeout)
+        self.retries = retries
+        self.headers = lower(headers)
+        self.user_agent = " ".join(filter(None, [user_agent, f"novitora-python/{__version__} ({surroundings()})"]))
+        api_key = os.environ.get("NOVITORA_API_KEY") if api_key is None else api_key
+        self.api_key = api_key if callable(api_key) else self.checked_key(api_key)
+
+    def checked_key(self, text: Optional[str]) -> Optional[Secret]:
+        key = (text or "").strip()
+        # Without the key: an error is often kept in a log.
+        if re.search(r"[^\x21-\x7e]", key):
+            raise NovitoraError("The API key has a space, a line break or another character that no key has.")
+        # The only thing the library reads in a key: this kind works in a customer's own network, nowhere else.
+        if re.match(r"nvt_[a-z0-9]+_self_", key) and self.base_url == DEFAULT_BASE_URL:
+            raise NovitoraError(
+                "This key belongs to an API in your own network: pass its address as `base_url` "
+                "or set NOVITORA_BASE_URL."
+            )
+        return Secret(key) if key else None
+
+    def key(self) -> Flow[Secret]:
+        given = self.api_key
+        key = self.checked_key((yield Ask(given))) if callable(given) else given
+        if key is None:
+            raise NovitoraError(
+                "There is no API key: pass `api_key` or set NOVITORA_API_KEY. "
+                "Make one at https://novitora.com/account/api-keys."
+            )
+        return key
+
+    def repeats(self, options: RequestOptions) -> bool:
+        """False when the caller has switched repeats off."""
+        given = options.get("retries")
+        return self.retries if given is None else given
+
+    def address(self, call: Call) -> Tuple[str, bool]:
+        whole = re.match(r"https?://", call.path, re.IGNORECASE) is not None
+        url = call.path if whole else f"{self.base_url}/{call.path.lstrip('/')}"
+        query = [(name, plain(value)) for name, value in call.query.items() if value is not None]
+        return (f"{url}{'&' if '?' in url else '?'}{urlencode(query)}" if query else url), not whole
+
+    def warn(self, call: Call, headers: Mapping[str, str]) -> None:
+        """Says once that something in a kind of call is outdated, or this version of the library as a whole."""
+        if not headers.get("deprecation"):
+            return
+        kind = f"{call.method} {re.sub(r'/[a-z]+_[A-Za-z0-9]+(?=/|$)', '/{id}', call.path.split('?')[0])}"
+        link = re.search(r'<(https://[^<>\s]+)>;[^,]*\brel="?deprecation\b', headers.get("link", ""), re.IGNORECASE)
+        page = link[1] if link else CHANGELOG
+        # A page of its own is about one thing, whatever call it comes with.
+        thing = kind if page == CHANGELOG else page
+        if thing in warned:
+            return
+        warned.add(thing)
+        end = f" and stops working on {headers['sunset']}" if headers.get("sunset") else ""
+        log.warning(
+            "Novitora: something in %s is outdated%s. See %s. It was sent by %s.", kind, end, page, self.user_agent
+        )
+
+
+def lower(headers: Optional[Mapping[str, str]]) -> Dict[str, str]:
+    return {name.lower(): str(value) for name, value in (headers or {}).items()}
+
+
+def plain(value: object) -> str:
+    """A value as text, the same in an address and in a form."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (list, tuple)):
+        return ",".join(plain(one) for one in cast(List[object], value))
+    return str(value)
+
+
+def checked(options: RequestOptions) -> RequestOptions:
+    """The caller's options, once it is sure that they can be used."""
+    if unknown := set(options) - set(RequestOptions.__annotations__):
+        raise TypeError(f"There is no option called {', '.join(sorted(unknown))}.")
+    if (timeout := options.get("timeout")) is not None:
+        check_timeout(timeout)
+    if (key := options.get("idempotency_key")) is not None:
+        check_repeat_key(key)
+    return options
+
+
+def body_of(call: Call) -> Union[bytes, Body, None]:
+    if call.json is None:
+        return call.body
+    return json.dumps(call.json, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def text_of(answer: Answer) -> str:
+    return answer.content.decode(errors="replace")
+
+
+def read_object(answer: Answer) -> Any:
+    """The API answers with an object, or with 204 and nothing. Anything else comes from something in between, such as
+    the sign-in page of a network, and nobody knows whether the request ever got there."""
+    if answer.status == 204:
+        return None
+    try:
+        found = json.loads(answer.content)
+    except ValueError:
+        found = None
+    if not isinstance(found, dict):
+        raise Broken(f"this came instead of the API's answer: {text_of(answer)[:200] or 'nothing'}")
+    return cast(Any, found)
+
+
+def read_error(answer: Answer) -> Any:
+    """The body of an error: JSON when it can be read as that, text otherwise."""
+    try:
+        return json.loads(answer.content)
+    except ValueError:
+        return text_of(answer) or None
+
+
+def send(
+    settings: Settings, call: Call, options: RequestOptions, read: Callable[[Answer], T], stream: bool = False
+) -> Flow[T]:
+    """Sends a request, reads its answer with ``read``, and repeats both when that is safe: three tries in all."""
+    given = checked(options)
+    # One key for the call as a whole, so all its tries are the same piece of work.
+    key = (given.get("idempotency_key") or new_repeat_key()) if call.takes_key else None
+    return (yield from keyed(key, tries_of(settings, call, given, read, stream, key)))
+
+
+def tries_of(
+    settings: Settings,
+    call: Call,
+    options: RequestOptions,
+    read: Callable[[Answer], T],
+    stream: bool,
+    key: Optional[str],
+) -> Flow[T]:
+    url, own = settings.address(call)
+    headers = {**settings.headers, **lower(options.get("headers"))} if own else {}
+    headers.update(lower(call.headers))
+    if call.json is not None:
+        headers["content-type"] = "application/json"
+    if key is not None:
+        headers["idempotency-key"] = key
+    headers["user-agent"] = settings.user_agent
+    for name, value in headers.items():
+        if not HEADER.fullmatch(f"{name}:{value}"):
+            raise NovitoraError(f"The header {name!r} has a character that no header can hold.")
+    limit = (options.get("timeout") or settings.timeout) + call.hold
+    if call.body is not None:
+        limit += call.body.size / SLOWEST_BYTES_PER_SECOND
+    limit = min(limit, LONGEST_TIMEOUT)
+    tries = TRIES if settings.repeats(options) else 1
+    always = call.takes_key or not call.only_refused
+
+    tried = 0
+    while True:
+        tried += 1
+        secret = (yield from settings.key()) if own and call.auth else None
+        try:
+            # A redirect is never followed: it would take the key to wherever it leads.
+            answer: Answer = yield Send(call.method, url, headers, secret, body_of(call), limit, stream)
+            if own:
+                settings.warn(call, answer.headers)
+            if 200 <= answer.status < 300:
+                answer.tried = tried
+                return read(answer)
+        except Broken as broken:
+            if not always or tried >= tries:
+                cause = broken.__cause__ or broken
+                if isinstance(broken, Late):
+                    raise APITimeoutError("The request took too long.") from cause
+                raise APIConnectionError(f"The connection failed: {broken}") from cause
+            pause = pause_before(tried)
+        else:
+            status = answer.status
+            # The first try deleted it, and its answer got lost.
+            if status == 404 and call.method == "DELETE" and tried > 1:
+                return cast(T, None)
+            again = did_nothing(status) or (is_broken(status) and always)
+            pause = pause_before(tried, answer.headers) if again and tried < tries else None
+            if pause is None:
+                raise make_api_error(status, read_error(answer), answer.headers)
+        yield Sleep(cast(float, pause))
+
+
+def send_json(settings: Settings, call: Call, options: RequestOptions) -> Flow[Any]:
+    """A request whose answer is JSON, or nothing."""
+    return send(settings, call, options, read_object)

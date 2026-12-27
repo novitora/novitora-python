@@ -8,8 +8,8 @@ Usage:
     python scripts/check_headers.py --check   fail unless every source file carries the canonical header
     python scripts/check_headers.py --write   idempotently insert missing headers into authored source files
 
-Reads the canonical header lines from notices/ownership-notice.json. Never edits src/novitora/_types.py
-directly; regenerate it with `python scripts/generate.py`.
+Reads the canonical header lines from notices/ownership-notice.json. Never edits the generated files
+directly; regenerate them with `python scripts/generate.py`.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_PATH = ROOT / "notices" / "ownership-notice.json"
-GENERATED_FILES = {"src/novitora/_types.py"}
+GENERATED_FILES = {"src/novitora/types.py", "src/novitora/_resources.py", "src/novitora/_tools.py"}
 IGNORE_DIRS = {".git", ".venv", "__pycache__", "dist", "build", ".pytest_cache"}
 TARGET_DIRS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("src/novitora", (".py",)),
@@ -141,7 +141,7 @@ def main() -> None:
         for rel in missing:
             print(f"ERROR: {rel} is missing the canonical SPDX/copyright header", file=sys.stderr)
         print(
-            "Run `python scripts/check_headers.py --write` (and `python scripts/generate.py` for _types.py).",
+            "Run `python scripts/check_headers.py --write` (and `python scripts/generate.py` for the generated files).",
             file=sys.stderr,
         )
         sys.exit(1)

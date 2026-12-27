@@ -1,37 +1,51 @@
 # AGENTS.md
 
-`novitora` on PyPI: the Python client for the Novitora file conversion API (`https://api.novitora.com/v1`), with a
-synchronous and an `asyncio` client. One runtime dependency, httpx.
+`novitora` on PyPI: the Python library for the Novitora API (`https://api.novitora.com/v1`), with and without `asyncio`.
+`novitora-node` is its twin: the same names, rules and live tests. A change of behaviour here belongs there too.
 
 ## Commands
 
-- `uv sync`, then `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest`,
-  `scripts/build.sh && uv run python scripts/dist_check.py`,
+- `uv sync`, then `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest -n 4`,
+  `uv run python scripts/check_names.py`, `scripts/build.sh && uv run python scripts/dist_check.py`,
   `uv run python scripts/check_ownership_notices.py --verify-vendored notices/ownership-notice.json --repo-dir . --checks notices/surface-checks.json && uv run python scripts/check_headers.py --check`.
-- `python scripts/generate.py --check` fails when `src/novitora/_types.py` is not what `openapi/openapi.json`
-  produces; `python scripts/generate.py --fetch` downloads the live spec and regenerates.
-- `uv run pytest -m live tests/live` runs real conversions on that key's account against production with
-  `NOVITORA_API_KEY`; run it only when asked.
+- `uv run python scripts/generate.py --check` fails when the generated files are not what `openapi/openapi.json` and
+  `names.json` produce; `uv run python scripts/generate.py --fetch` downloads the live document and generates again.
+- `uv run pytest -m live tests/live` runs the live list against `NOVITORA_BASE_URL` with `NOVITORA_API_KEY`. A test key is
+  enough.
 
 ## Rules
 
-- Never edit `src/novitora/_types.py`; change `scripts/generate.py` or the spec.
-- Starting a conversion is retried only on 429 and 503: any other retry could run a job twice. Reads and
-  deletes retry on network errors, 408, 429 and 5xx except 501.
-- `Novitora` and `AsyncNovitora` keep the same methods and arguments; change both together.
-- Keep the public surface in `src/novitora/__init__.py` backwards compatible within a major version; the major
-  follows the API's `/v1`.
+- **Generated:** never edit `types.py`, `_resources.py` or `_tools.py`; change `scripts/generate.py`, the document or
+  `names.json`.
+- **Public names** stand in `names.json`, the same file in every language. A name of a release never goes away without a
+  new first number. That number belongs to this library and has nothing to do with `/v1`.
+- **One logic for both clients:** what a call does stands in flows (`_steps.py` explains them), and only `_runners.py`
+  knows whether it runs with `async`. Never write the same rule twice.
+- **Never twice:** every start and upload carries a repeat key, the same one on each try, and it stands on the error when
+  all tries were in vain. `ONE_REQUEST` in `_files.py` never changes: it decides what a repeat looks like.
+- **One layer repeats:** three tries in all, in `send()`. Only two places count for themselves and send once below: a
+  download, three tries for each break after which it got on (`PROGRESS`), and waiting for a job, which goes on for five
+  minutes or `max_wait`.
+- **Nothing prints the key:** it travels as a `Secret`, and `_runners.py` puts it into the header last. No message quotes
+  it, and the variables of the HTTP library go from every error: many programs log them.
+- **The HTTP library** (`httpx2`) is known in `_runners.py` only, and none of its types is public.
+- **Text is never a path.** `file` takes links and ids as text; a file of the disk only through `from_path()`. Otherwise
+  an address from a stranger could send a server's own files.
+- **The key goes to `base_url` only,** never along a redirect, to an upload address or to a result link.
+- **Newer than this library:** unknown tools, fields, states and codes pass through. Never add a list of formats.
 - The repository's version stays `0.0.0.dev0`; `scripts/set_version.py` sets the real one at release.
 - Build only with `scripts/build.sh` (hatchling pinned by hash in `build-constraints.txt`); `dist_check.py` installs
   only what `uv.lock` pins, with hashes. Nothing in the release job may come from PyPI unhashed.
-- Conventional Commits; a `feat` or `fix` on `main` releases (`.releaserc.json`, `.github/workflows/release.yml`).
+- Conventional Commits; a `feat` or `fix` on `main` releases (`.releaserc.json`, `.github/workflows/release.yml`). A
+  commit that is marked as breaking stops the release: a person decides about a new first number.
 - No API keys or tokens in the repository, tests or logs.
 
 ## Layout
 
-`src/novitora/` the client (`_client.py` operations, HTTP, retries and waiting; `_errors.py`; `_types.py` generated),
-`scripts/` the generator and release helpers, `tests/` unit tests against a mock transport, `tests/live/` production
-checks, `.release/` pinned release tooling.
+`src/novitora/_client.py` run, start, wait, upload, download · `_steps.py` requests, repeats, the key · `_runners.py` the
+two ways to run them, connections, certificates · `_files.py` what a file field takes, forms, uploads in parts · `_download.py`
+results · `_webhooks.py` the check of a call · `types.py`, `_resources.py`, `_tools.py` generated · `tests/` tests
+against a server that breaks on purpose, each with both clients · `tests/live/` the list every language runs.
 
 ## Ownership, Licence Boundary, and Attribution
 

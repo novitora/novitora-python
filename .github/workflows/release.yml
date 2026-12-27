@@ -47,7 +47,8 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pyright
-      - run: uv run pytest
+      - run: uv run pytest -n 4
+      - run: uv run python scripts/check_names.py
       - run: npm ci --ignore-scripts --prefix .release
       - name: semantic-release
         id: semantic-release

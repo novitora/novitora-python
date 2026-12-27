@@ -1,0 +1,455 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
+# MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
+"""Carries out the steps of ``_steps.py``: ``Runner`` with plain calls and threads, ``AsyncRunner`` with ``async``.
+
+Nothing else knows which library sends the requests, and none of its types is public.
+"""
+
+from __future__ import annotations
+
+import inspect
+import os
+import ssl
+import sys
+import threading
+import time
+from collections import deque
+from contextlib import contextmanager, suppress
+from types import TracebackType
+from typing import (
+    Any,
+    AsyncIterator,
+    Dict,
+    Generator,
+    Iterator,
+    List,
+    NamedTuple,
+    Optional,
+    Sequence,
+    Set,
+    Type,
+    TypeVar,
+    Union,
+)
+
+import anyio
+import anyio.lowlevel
+import anyio.to_thread
+import certifi
+import httpx2
+
+from ._errors import NovitoraError
+from ._files import Body
+from ._steps import (
+    Answer,
+    Ask,
+    Broken,
+    Call,
+    Close,
+    Flow,
+    Gated,
+    Late,
+    NextChunk,
+    RequestOptions,
+    Send,
+    Settings,
+    Sleep,
+    Step,
+    send_json,
+)
+
+T = TypeVar("T")
+C = TypeVar("C", httpx2.Client, httpx2.AsyncClient)
+
+AT_ONCE = 4
+"""Parts of files sent at the same time, over all runs of a client. With more of them on a slow line, each would be so
+slow that it runs into its time limit."""
+SILENCE = 60.0
+"""Seconds without a single byte, until a result on its way counts as broken off."""
+
+
+def certificates() -> ssl.SSLContext:
+    """The system's certificates, because many company networks open the encryption with one of their own."""
+    context = httpx2.create_ssl_context()
+    # Python 3.13 began to refuse many of those, for details that no browser minds.
+    context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    is_chosen = os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR")
+    if not is_chosen and sys.platform not in ("darwin", "win32"):
+        # A small container may have none at all.
+        context.load_verify_locations(certifi.where())
+    return context
+
+
+def connect(kind: Type[C], proxy: Optional[str], context: ssl.SSLContext) -> C:
+    # Every call that waits for a job holds a connection, so their number is up to the caller.
+    limits = httpx2.Limits(max_connections=None, max_keepalive_connections=100)
+    try:
+        return kind(verify=context, proxy=proxy, limits=limits)
+    except ImportError as error:
+        raise NovitoraError('A SOCKS proxy needs one more package: pip install "novitora[socks]".') from error
+    except (ValueError, httpx2.InvalidURL):
+        pass  # without the library's words: a piece of the password can stand in them
+    raise NovitoraError(
+        "The address of the proxy cannot be used. It begins with http://, https:// or socks5://, and in a password "
+        "%2F stands for / and %40 for @."
+    )
+
+
+class Clock(Dict[str, float]):
+    """The time limit of a request as a whole. The library wants one for each step, and gets what is left."""
+
+    def __init__(self, seconds: float) -> None:
+        super().__init__(connect=seconds, write=seconds, read=seconds, pool=seconds)
+        self.end = time.monotonic() + seconds
+        self.is_opened = False
+
+    def get(self, key: str, default: Any = None) -> float:
+        return SILENCE if self.is_opened else max(0.001, self.end - time.monotonic())
+
+    def check(self) -> None:
+        # What comes or goes in many small pieces never waits long for one of them.
+        if not self.is_opened and time.monotonic() > self.end:
+            raise Late("it took too long")
+
+    def opened(self) -> None:
+        """The result has begun to come. It may take as long as it likes, but not stand still."""
+        self.is_opened = True
+
+
+class Stream(httpx2.SyncByteStream, httpx2.AsyncByteStream):
+    """A body on its way out."""
+
+    def __init__(self, body: Body, clock: Clock) -> None:
+        self.body = body
+        self.clock = clock
+
+    def __iter__(self) -> Iterator[bytes]:
+        for chunk in self.body:
+            self.clock.check()
+            yield chunk
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        chunks = iter(self)
+        while (chunk := await anyio.to_thread.run_sync(next, chunks, None)) is not None:
+            yield chunk
+
+
+class Quiet(httpx2.URL):
+    """The address of an upload or a result. Whoever knows it has the file, so the library's log gets the start only."""
+
+    def __str__(self) -> str:
+        return f"{self.scheme}://{self.netloc.decode()}/..."
+
+
+def request_of(http: Union[httpx2.Client, httpx2.AsyncClient], step: Send, clock: Clock) -> httpx2.Request:
+    content = step.content
+    if isinstance(content, Body):
+        request = http.build_request(
+            step.method, step.url, headers={**step.headers, "content-length": str(content.size)}
+        )
+        request.stream = Stream(content, clock)
+    else:
+        request = http.build_request(step.method, step.url, headers=step.headers, content=content)
+    if step.key is None:
+        request.url = Quiet(request.url)
+    else:
+        request.headers["authorization"] = f"Bearer {step.key.text}"
+    request.extensions["timeout"] = clock
+    return request
+
+
+def forget_the_way(error: Optional[BaseException], done: Set[int]) -> bool:
+    """Takes away how an error came here, and all that led to it. The variables on that way hold the API key and the
+    input, and many programs log those of an error. What the caller's own file object did stays, because it says why
+    reading failed. True for such an error."""
+    if error is None or id(error) in done:
+        return False
+    done.add(id(error))
+    parts: List[TracebackType] = []
+    own: Optional[TracebackType] = None
+    part = error.__traceback__
+    while part is not None:
+        parts.append(part)
+        if part.tb_frame.f_globals.get("__name__") == Body.__module__:
+            own = part.tb_next  # nothing but a file is called from there
+        part = part.tb_next
+    for part in parts[: parts.index(own) if own else None]:
+        part.tb_next = own
+    error.__traceback__ = own
+    if own is None:
+        forget_the_way(error.__cause__, done)
+        forget_the_way(error.__context__, done)
+    if isinstance(error, httpx2.RequestError):
+        # The library hangs our request on it, with the key and the whole input, and on one of the caller's file too.
+        # What is left says where it went. A few have none.
+        with suppress(RuntimeError):
+            error.request = httpx2.Request(error.request.method, str(error.request.url))
+    return own is not None
+
+
+@contextmanager
+def plainly() -> Generator[None, None, None]:
+    """Makes the library's errors our own. Others stay what they are: a file that cannot be read, or a stop from
+    outside."""
+    before = sys.exc_info()[1]  # what the caller was busy with already
+    try:
+        yield
+    except BaseException as error:
+        is_callers = forget_the_way(error, {id(before)})
+        # The last two are about an address: it is none, or no name in it can be asked for.
+        if is_callers or not isinstance(error, (Broken, httpx2.RequestError, httpx2.InvalidURL, UnicodeError)):
+            raise
+        late = isinstance(error, (httpx2.TimeoutException, Late))
+        raise Late("it took too long") if late else Broken(str(error) or type(error).__name__) from error
+
+
+class Gate:
+    """Lets a few threads through at the same time, in the order in which they came. A semaphore lets the same ones
+    through again and again, so a small upload would wait for the end of a big one."""
+
+    def __init__(self) -> None:
+        self.changed = threading.Condition()
+        self.came = 0
+        self.left = 0
+
+    @contextmanager
+    def place(self) -> Generator[None, None, None]:
+        with self.changed:
+            number = self.came
+            self.came += 1
+        try:
+            with self.changed:
+                self.changed.wait_for(lambda: number < self.left + AT_ONCE)
+            yield
+        finally:
+            with self.changed:
+                self.left += 1
+                self.changed.notify_all()
+
+
+class Home(NamedTuple):
+    http: httpx2.Client
+    gate: Gate
+
+
+class Runner:
+    def __init__(self, settings: Settings, proxy: Optional[str], context: Optional[ssl.SSLContext]) -> None:
+        self.settings = settings
+        self.proxy = proxy
+        self.context = context or certificates()
+        self.homes: Dict[int, Home] = {}
+        """The connections of each process. After a fork two of them would speak through one connection, and get each
+        other's answers. And whoever holds a place at the gate is in the other one, so it would never come back."""
+        self.open()  # says at once when the proxy cannot be used
+
+    def open(self) -> Home:
+        process = os.getpid()
+        home = self.homes.get(process)
+        if home is None:
+            for other in list(self.homes):
+                if other != process:
+                    self.homes.pop(other, None)  # not closed: that would wait for a lock, perhaps for ever
+            # When two threads come at once, the first one wins. A lock of ours could stay locked in the same way.
+            home = self.homes.setdefault(process, Home(connect(httpx2.Client, self.proxy, self.context), Gate()))
+        return home
+
+    def close(self) -> None:
+        home = self.homes.pop(os.getpid(), None)
+        if home is not None:
+            home.http.close()
+
+    def __del__(self) -> None:
+        # Whoever makes a client for one call and drops it leaves no open connection behind.
+        with suppress(Exception):
+            self.close()
+
+    def json(self, call: Call, options: RequestOptions) -> Any:
+        return self.run(send_json(self.settings, call, options))
+
+    def run(self, flow: Flow[T]) -> T:
+        value: Any = None
+        error: Optional[Exception] = None
+        try:
+            while True:
+                try:
+                    step = flow.send(value) if error is None else flow.throw(error)
+                except StopIteration as done:
+                    return done.value
+                value, error = None, None
+                try:
+                    value = self.do(step)
+                except Exception as problem:
+                    error = problem
+        finally:
+            flow.close()
+
+    def do(self, step: Step) -> Any:
+        if isinstance(step, Send):
+            return self.send(step)
+        if isinstance(step, Sleep):
+            return time.sleep(step.seconds)
+        if isinstance(step, Ask):
+            value = step.function()
+            if inspect.isawaitable(value):
+                raise NovitoraError("An `async` function for the key needs AsyncNovitora.")
+            return value
+        if isinstance(step, NextChunk):
+            with plainly():
+                return next(step.chunks, None)
+        if isinstance(step, Close):
+            return step.response.close()
+        if isinstance(step, Gated):
+            with self.open().gate.place():
+                return self.run(step.flow)
+        return self.all(step.flows)
+
+    def send(self, step: Send) -> Answer:
+        clock = Clock(step.timeout)
+        http = self.open().http
+        with plainly():
+            response = http.send(request_of(http, step, clock), stream=True, follow_redirects=False)
+            headers = dict(response.headers)
+            if step.stream and response.is_success:
+                clock.opened()
+                return Answer(response.status_code, headers, b"", response, response.iter_bytes())
+            chunks: List[bytes] = []
+            try:
+                for chunk in response.iter_bytes():
+                    clock.check()
+                    chunks.append(chunk)
+            finally:
+                response.close()
+        return Answer(response.status_code, headers, b"".join(chunks))
+
+    def all(self, flows: Sequence[Flow[None]]) -> None:
+        waiting = deque(flows)
+        problems: List[BaseException] = []
+
+        def work() -> None:
+            while True:
+                try:
+                    flow = waiting.popleft()
+                except IndexError:
+                    return
+                try:
+                    self.run(flow)
+                except BaseException as problem:
+                    problems.append(problem)
+                    waiting.clear()
+
+        # Not a pool of Python's own: a program that was stopped would wait at its end for every upload.
+        threads = [
+            threading.Thread(target=work, name="novitora", daemon=True) for _ in range(min(len(waiting), AT_ONCE))
+        ]
+        try:
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                while thread.is_alive():
+                    thread.join(0.5)  # Windows hears Ctrl-C only between two waits
+        except BaseException:
+            # What is on its way ends by itself, perhaps only at its time limit. Another run need not wait for that.
+            self.homes[os.getpid()] = Home(self.open().http, Gate())
+            raise
+        finally:
+            waiting.clear()
+        if problems:
+            raise problems[0]
+
+
+class AsyncHome(NamedTuple):
+    http: httpx2.AsyncClient
+    gate: anyio.Semaphore
+
+
+class AsyncRunner:
+    def __init__(self, settings: Settings, proxy: Optional[str], context: Optional[ssl.SSLContext]) -> None:
+        self.settings = settings
+        self.proxy = proxy
+        self.context = context or certificates()
+        self.homes: Dict[Any, AsyncHome] = {}
+        """The connections of each event loop. A program can run several, one after the other or in threads."""
+        connect(httpx2.AsyncClient, proxy, self.context)  # says at once when the proxy cannot be used
+
+    def open(self) -> AsyncHome:
+        loop = anyio.lowlevel.current_token().native_token
+        if loop not in self.homes:
+            for other in list(self.homes):
+                if getattr(other, "is_closed", bool)():
+                    self.homes.pop(other, None)  # a loop in another thread may do the same now
+            http = connect(httpx2.AsyncClient, self.proxy, self.context)
+            self.homes[loop] = AsyncHome(http, anyio.Semaphore(AT_ONCE))
+        return self.homes[loop]
+
+    async def close(self) -> None:
+        home = self.homes.pop(anyio.lowlevel.current_token().native_token, None)
+        if home is not None:
+            await home.http.aclose()
+
+    async def json(self, call: Call, options: RequestOptions) -> Any:
+        return await self.run(send_json(self.settings, call, options))
+
+    async def run(self, flow: Flow[T]) -> T:
+        value: Any = None
+        error: Optional[Exception] = None
+        try:
+            while True:
+                try:
+                    step = flow.send(value) if error is None else flow.throw(error)
+                except StopIteration as done:
+                    return done.value
+                value, error = None, None
+                try:
+                    value = await self.do(step)
+                except Exception as problem:
+                    error = problem
+        finally:
+            flow.close()
+
+    async def do(self, step: Step) -> Any:
+        if isinstance(step, Send):
+            return await self.send(step)
+        if isinstance(step, Sleep):
+            return await anyio.sleep(step.seconds)
+        if isinstance(step, Ask):
+            value = step.function()
+            return await value if inspect.isawaitable(value) else value
+        if isinstance(step, NextChunk):
+            with plainly():
+                return await anext(step.chunks, None)
+        if isinstance(step, Close):
+            return await step.response.aclose()
+        if isinstance(step, Gated):
+            async with self.open().gate:
+                return await self.run(step.flow)
+        return await self.all(step.flows)
+
+    async def send(self, step: Send) -> Answer:
+        clock = Clock(step.timeout)
+        http = self.open().http
+        with plainly():
+            response = await http.send(request_of(http, step, clock), stream=True, follow_redirects=False)
+            headers = dict(response.headers)
+            if step.stream and response.is_success:
+                clock.opened()
+                return Answer(response.status_code, headers, b"", response, response.aiter_bytes())
+            chunks: List[bytes] = []
+            try:
+                async for chunk in response.aiter_bytes():
+                    clock.check()
+                    chunks.append(chunk)
+            finally:
+                await response.aclose()
+        return Answer(response.status_code, headers, b"".join(chunks))
+
+    async def all(self, flows: Sequence[Flow[None]]) -> None:
+        waiting = deque(flows)
+
+        async def work() -> None:
+            while waiting:
+                await self.run(waiting.popleft())
+
+        async with anyio.create_task_group() as group:
+            for _ in range(min(len(waiting), AT_ONCE)):
+                group.start_soon(work)

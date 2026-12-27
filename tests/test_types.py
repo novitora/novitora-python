@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
+# MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
+"""Read by the type check only: pyright says so when one of the "ignore" comments is not needed any more."""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from typing_extensions import assert_type
+
+from novitora import AsyncNovitora, FileInput, Novitora, types
+
+
+def check(client: Novitora, file: FileInput, name: str) -> None:
+    job = client.run("convert", {"file": file, "to": "a-format-of-2028"})
+    assert_type(job, types.Job)
+    client.run("compress-pdf", {"file": job})
+    # A misspelt field, and a field of another tool.
+    client.run("compress-pdf", {"file": file, "levl": "strong"})["id"]  # pyright: ignore
+    client.wait(client.start("merge-pdf", {"file": file}))  # pyright: ignore
+    client.run("a-tool-of-2028", {"anything": 1})["id"]
+    client.run(name, {"anything": 1})["id"]
+    data = client.wait(client.start("file-info", {"file": file}))["data"]
+    if data:
+        assert_type(data["page_count"], Optional[int])
+        data["page_cuont"]  # pyright: ignore
+    assert_type(client.wait("job_1"), types.Job)
+    for one in client.jobs.list(status="failed"):
+        assert_type(one, types.Job)
+    client.jobs.list(status=["failed", "canceled"])
+    client.run("convert", {"file": file}, idempotencyKey="x")  # pyright: ignore
+
+
+async def check_async(client: AsyncNovitora, file: FileInput) -> None:
+    job = await client.run("file-info", {"file": file})
+    assert_type(job, types.JobOf[types.FileInfoData])
+    (await client.run("compress-pdf", {"file": file, "levl": "strong"}))["id"]  # pyright: ignore
+    page = await client.jobs.list(limit=3)
+    assert_type(page["data"], "list[types.Job]")
+    assert_type(await client.wait(job), types.JobOf[types.FileInfoData])
+    assert_type(await client.wait("job_1"), types.Job)

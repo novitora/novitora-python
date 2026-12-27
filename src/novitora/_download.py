@@ -1,0 +1,353 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
+# MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
+"""Results on their way to the caller."""
+
+from __future__ import annotations
+
+import os
+import re
+import secrets
+from contextlib import suppress
+from pathlib import Path
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    AsyncIterator,
+    Awaitable,
+    Iterator,
+    Mapping,
+    Optional,
+    Tuple,
+    Union,
+    cast,
+    overload,
+)
+from urllib.parse import unquote
+
+import anyio.to_thread
+
+from ._errors import APIConnectionError, APIError, NovitoraError
+from ._steps import (
+    TRIES,
+    Answer,
+    Broken,
+    Call,
+    Close,
+    Flow,
+    NextChunk,
+    RequestOptions,
+    Settings,
+    Sleep,
+    pause_before,
+    segment,
+    send,
+    send_json,
+)
+
+if TYPE_CHECKING:
+    from ._runners import AsyncRunner, Runner
+
+PROGRESS = 64 * 1024
+"""After this many bytes from one connection its break is a new one, with three tries of its own."""
+DownloadSource = Union[str, Mapping[str, object]]
+"""A job or a file, as the API gave it, or its id."""
+
+Bytes = bytes  # the results have a method with that name
+
+
+def name_in(header: str) -> Optional[str]:
+    if found := re.search(r"filename\*\s*=\s*utf-8''([^;]+)", header, re.IGNORECASE):
+        return unquote(found[1].strip())
+    found = re.search(r'filename\s*=\s*(?:"([^"]*)"|([^;"]+))', header, re.IGNORECASE)
+    return (found[1] or found[2] or "").strip() if found else None
+
+
+def safe_name(name: Optional[str]) -> str:
+    """A plain file name: no folder, and nothing that Windows reads as something else."""
+    last = re.sub(r"[\x00-\x1f]", "", re.split(r"[\\/]", name or "")[-1])
+    if os.name == "nt":
+        last = re.sub(r'[<>:"|?*]', "_", last)
+    return "result" if last in ("", ".", "..") else last
+
+
+def place_of(
+    settings: Settings, source: DownloadSource, options: RequestOptions
+) -> Flow[Tuple[Call, Optional[Mapping[str, Any]]]]:
+    """Where the bytes are: the link, or the API itself when there is none. And what the API knows of the file, when it
+    is a single one: a ZIP is packed when it is asked for, so nobody knows its size before."""
+    thing: Any = source
+    if isinstance(source, str):
+        kind = "jobs" if source.startswith("job_") else "files"
+        thing = yield from send_json(settings, Call("GET", f"/v1/{kind}/{segment(source)}"), options)
+    if "outputs" not in thing:
+        if thing.get("url"):
+            return Call("GET", thing["url"], auth=False), thing
+        return Call("GET", f"/v1/files/{segment(thing['id'])}/content"), thing
+    if thing["status"] == "succeeded" and thing["output_count"] == 0:
+        raise NovitoraError(f"The job {thing['id']} made no file. What it found is in `data`.")
+    results = [file for file in thing["outputs"] if file.get("label") is None]
+    file = results[0] if len(results) == 1 else None
+    if thing["download_url"]:
+        return Call("GET", thing["download_url"], auth=False), file
+    return Call("GET", f"/v1/jobs/{segment(thing['id'])}/content"), file
+
+
+def not_the_result(why: str) -> NovitoraError:
+    """A network can answer with a page of its own, to sign in or to say no. Saved as ``report.pdf`` it would pass for
+    the result."""
+    return NovitoraError(f"This is not the result: {why}.")
+
+
+class Reading:
+    """A download that goes on where it stopped when the connection breaks."""
+
+    answer: Answer
+    """The one that is being read now."""
+
+    def __init__(
+        self, settings: Settings, call: Call, options: RequestOptions, file: Optional[Mapping[str, Any]]
+    ) -> None:
+        self.settings = settings
+        self.call = call
+        self.options = options
+        self.file = file
+        self.size: Optional[int] = file.get("size") if file else None
+        self.tag: Optional[str] = None
+        self.packed = False
+        self.received = 0
+        self.since = 0
+        """Where the connection that is open now began."""
+        self.tried = 1
+        self.skip = 0
+
+    def check(self, answer: Answer) -> None:
+        """Looks at an answer before any of its bytes count: is it the result, or the rest of what is here already?"""
+        headers = answer.headers
+        tag = headers.get("etag")
+        if self.received:
+            if tag != self.tag:
+                raise NovitoraError("The file changed while it was being downloaded.")
+            self.skip = 0 if answer.status == 206 else self.received
+            if answer.status != 206:
+                return
+            part = re.match(r"bytes (\d+)-\d+/(\d+)?", headers.get("content-range", ""))
+            if not part or int(part[1]) != self.received:
+                raise NovitoraError("The server sent another part of the file than asked for.")
+            # It may send less than was asked for, and end as if that were all. Only the whole length tells.
+            if self.size is None and part[2]:
+                self.size = int(part[2])
+            if self.size is None:
+                raise NovitoraError("The server does not say how much of the file is missing.")
+            return
+        self.packed = headers.get("content-encoding", "identity").strip().lower() not in ("", "identity")
+        length = headers.get("content-length", "")
+        told = int(length) if length.isdecimal() and not self.packed else None
+        if self.size is None:
+            self.size = told
+        if self.file is None and headers.get("content-type", "").lower().startswith("text/html"):
+            raise not_the_result("a web page came instead of the files")
+        if told is not None and told != self.size:
+            raise not_the_result(f"{told} bytes came, and it has {self.size}")
+        # Without a strong mark nobody can tell whether the rest still belongs to the same file.
+        self.tag = tag if tag and not tag.startswith("W/") else None
+
+    def take(self, answer: Answer) -> Flow[None]:
+        try:
+            self.check(answer)
+        except NovitoraError:
+            yield Close(answer.response)
+            raise
+        self.answer = answer
+        self.since = self.received
+        self.tried = max(self.tried, answer.tried)  # the tries before the first byte count as well
+
+    def next(self) -> Flow[Optional[Bytes]]:
+        while True:
+            try:
+                chunk: Optional[Bytes] = yield NextChunk(self.answer.chunks)
+                missing = max(self.skip, (self.size or 0) - self.received)
+                if chunk is None and missing > 0:
+                    raise Broken(f"{missing} bytes are missing")
+            except Broken as cause:
+                yield Close(self.answer.response)
+                yield from self.take((yield from self.ask_again(cause)))
+                continue
+            if chunk is None:
+                return None
+            cut = min(self.skip, len(chunk))
+            self.skip -= cut
+            chunk = chunk[cut:]
+            if chunk:
+                self.received += len(chunk)
+                if self.size is not None and self.received > self.size:
+                    raise not_the_result(f"more than its {self.size} bytes came")
+                if self.received - self.since >= PROGRESS:
+                    self.tried = 1
+                return chunk
+
+    def ask_again(self, cause: Exception) -> Flow[Answer]:
+        # Counts the tries itself, so the request below it is sent once each time.
+        lost = self.packed or (self.received > 0 and not self.tag) or not self.settings.repeats(self.options)
+        headers = self.call.headers
+        if self.received and self.tag:
+            headers = {**headers, "range": f"bytes={self.received}-", "if-range": self.tag}
+        call = Call("GET", self.call.path, headers=headers, auth=self.call.auth)
+        once = cast(RequestOptions, {**self.options, "retries": False})
+        while True:
+            if isinstance(cause, APIError):
+                pause = pause_before(self.tried, cause.headers) if cause.retryable else None
+            else:
+                pause = pause_before(self.tried)
+            if lost or self.tried >= TRIES or pause is None:
+                if isinstance(cause, NovitoraError):
+                    raise cause
+                raise APIConnectionError(f"The download broke off: {cause}") from cause
+            yield Sleep(pause)
+            self.tried += 1
+            try:
+                return (yield from send(self.settings, call, once, lambda answer: answer, stream=True))
+            except (APIError, APIConnectionError) as error:
+                cause = error
+
+
+def open_download(settings: Settings, source: DownloadSource, options: RequestOptions) -> Flow[Reading]:
+    call, file = yield from place_of(settings, source, options)
+    # Packed bytes would have other places than those a broken download asks for again.
+    call.headers = {"accept-encoding": "identity"}
+    reading = Reading(settings, call, options, file)
+    yield from reading.take((yield from send(settings, call, options, lambda answer: answer, stream=True)))
+    return reading
+
+
+class _Facts:
+    def __init__(self, reading: Reading) -> None:
+        self._reading = reading
+        headers = reading.answer.headers
+        name = reading.file.get("name") if reading.file else None
+        self.name: str = safe_name(name or name_in(headers.get("content-disposition", "")))
+        """A plain file name, safe to save as it is."""
+        self.size: Optional[int] = reading.size
+        """Bytes, or None when the server did not say."""
+        self.content_type: Optional[str] = headers.get("content-type")
+
+
+class Download(_Facts):
+    """A result on its way to you. Read it once: in a loop, as bytes or as text."""
+
+    def __init__(self, client: Runner, reading: Reading) -> None:
+        super().__init__(reading)
+        self._client = client
+
+    def __iter__(self) -> Iterator[Bytes]:
+        """The bytes as they come. When the connection breaks it goes on where it stopped."""
+        try:
+            while (chunk := self._client.run(self._reading.next())) is not None:
+                yield chunk
+        finally:
+            self.close()
+
+    def bytes(self) -> Bytes:
+        return b"".join(self)
+
+    def text(self) -> str:
+        return self.bytes().decode(errors="replace")
+
+    def close(self) -> None:
+        """Lets go of a result that you do not read to its end."""
+        self._reading.answer.response.close()
+
+
+class AsyncDownload(_Facts):
+    """A result on its way to you. Read it once: with ``async for``, as bytes or as text."""
+
+    def __init__(self, client: AsyncRunner, reading: Reading) -> None:
+        super().__init__(reading)
+        self._client = client
+
+    async def __aiter__(self) -> AsyncIterator[Bytes]:
+        """The bytes as they come. When the connection breaks it goes on where it stopped."""
+        try:
+            while (chunk := await self._client.run(self._reading.next())) is not None:
+                yield chunk
+        finally:
+            await self.close()
+
+    async def bytes(self) -> Bytes:
+        return b"".join([chunk async for chunk in self])
+
+    async def text(self) -> str:
+        return (await self.bytes()).decode(errors="replace")
+
+    async def close(self) -> None:
+        """Lets go of a result that you do not read to its end."""
+        await self._reading.answer.response.aclose()
+
+
+def places(name: str, path: Union[str, os.PathLike[str]]) -> Tuple[Path, Path]:
+    """Where the result goes, and where its bytes wait until all of them are here."""
+    target = Path(path)
+    if os.fspath(path).endswith(("/", os.sep)) or target.is_dir():
+        target = target / name
+    target = target.absolute()
+    # Not the file's own name with something added: that could be longer than a disk allows.
+    return target, target.with_name(f".novitora-{secrets.token_hex(6)}.part")
+
+
+def _make_ready(target: Path) -> None:
+    # As root, the result would take the place of a device, such as /dev/null. A link to a file is replaced, never
+    # followed: in a folder that others can write to, it could lead to any file of this user.
+    if target.exists() and not target.is_file():
+        raise NovitoraError(f'"{target}" is not a file, perhaps a folder.')
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+
+@overload
+def save(download: Download, path: Union[str, os.PathLike[str]]) -> Path: ...
+@overload
+def save(
+    download: Union[AsyncDownload, Awaitable[AsyncDownload]], path: Union[str, os.PathLike[str]]
+) -> Awaitable[Path]: ...
+def save(
+    download: Union[Download, AsyncDownload, Awaitable[AsyncDownload]], path: Union[str, os.PathLike[str]]
+) -> Union[Path, Awaitable[Path]]:
+    """Saves a result, and gives the path it was saved to.
+
+    ``path`` is a file, or a folder when it ends with ``/`` or is one already: there the result keeps its own name.
+    Missing folders are made, and a file of the same name is replaced. Until the last byte is here nothing stands at
+    that path, so a broken download leaves no half a file. With ``AsyncNovitora`` you ``await`` it.
+    """
+    if not isinstance(download, Download):
+        return _save_async(download, path)
+    target, partial = places(download.name, path)
+    try:
+        _make_ready(target)
+        with open(partial, "xb") as file:
+            for chunk in download:
+                file.write(chunk)
+        os.replace(partial, target)
+    except BaseException:
+        with suppress(OSError):
+            partial.unlink()
+        download.close()
+        raise
+    return target
+
+
+async def _save_async(
+    download: Union[AsyncDownload, Awaitable[AsyncDownload]], path: Union[str, os.PathLike[str]]
+) -> Path:
+    result = download if isinstance(download, AsyncDownload) else await download
+    target, partial = places(result.name, path)
+    try:
+        _make_ready(target)
+        with open(partial, "xb") as file:
+            async for chunk in result:
+                await anyio.to_thread.run_sync(file.write, chunk)
+        os.replace(partial, target)
+    except BaseException:
+        with suppress(OSError):
+            partial.unlink()
+        await result.close()  # last: in a task that was stopped nothing after an `await` may run
+        raise
+    return target

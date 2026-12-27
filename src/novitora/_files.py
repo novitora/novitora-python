@@ -1,0 +1,333 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
+# MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
+"""What a field takes that wants a file, and how files are sent."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import stat
+import threading
+import uuid
+from pathlib import Path
+from typing import (
+    IO,
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    Iterator,
+    List,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Tuple,
+    Union,
+    cast,
+)
+
+from ._errors import APIError, NovitoraError
+from ._steps import All, Call, Flow, Gated, RequestOptions, Settings, plain, send, send_json, upload_key
+
+if TYPE_CHECKING:
+    from .types import FileObject
+
+REFERENCE = re.compile(r"https?://|data:|[a-z]+_[A-Za-z0-9]+\Z", re.IGNORECASE)
+ID = re.compile(r"[a-z]+_[A-Za-z0-9]+")
+FILE_FIELDS = ("file", "files", "subtitles")
+ONE_REQUEST = 20 * 1024 * 1024
+"""Files up to this size go through the API in one request, bigger ones in parts. It never changes: a repeat with the
+same key has to be the same request, also from a newer version of this library."""
+CHUNK = 256 * 1024
+ROUNDS = 5
+
+
+class File:
+    """A file with a name: ``File(data, "photo.heic")``. ``data`` is bytes, or a file that was opened with ``"rb"``."""
+
+    def __init__(self, data: Union[bytes, bytearray, memoryview, IO[bytes], Path], name: str) -> None:
+        self.data = data
+        self.name = name
+
+
+def from_path(path: Union[str, os.PathLike[str]], *, name: Optional[str] = None) -> File:
+    """A file on this machine, for any field that takes a file. It is read piece by piece while it is sent."""
+    place = Path(path)
+    return File(place, name or place.name)
+
+
+LocalFile = Union[File, bytes, bytearray, memoryview, IO[bytes]]
+FileInput = Union[str, Mapping[str, object], LocalFile]
+"""What a field takes that wants a file:
+
+- **text:** a link (``https://…``), the id of a file (``file_…``) or of a job (``job_…``), or ``data:…;base64,…``;
+- **a job or a file** as the API gave it, so the result of one tool goes straight into the next;
+- **the file itself:** ``from_path("invoice.docx")``, ``File(data, "photo.heic")``, bytes, or a file opened
+  with ``"rb"``.
+
+Text is never a path on the disk. So an address that somebody else gives you can never make your server send one of its
+own files."""
+
+
+class Source:
+    """The bytes of a file, which can be read from any place, and more than once."""
+
+    def __init__(self, data: Union[bytes, bytearray, memoryview, IO[bytes], Path], field: str) -> None:
+        self.path: Optional[Path] = None
+        self.stream: Optional[IO[bytes]] = None
+        self.bytes = b""
+        self.start = 0
+        self.lock = threading.Lock()
+        if isinstance(data, Path):
+            self.path = data
+            found = os.stat(data)
+            if not stat.S_ISREG(found.st_mode):
+                raise NovitoraError(f'"{data}" is not a file, perhaps a folder.')
+            self.size = found.st_size
+        elif isinstance(data, (bytes, bytearray, memoryview)):
+            self.bytes = bytes(data)
+            self.size = len(self.bytes)
+        elif isinstance(data, io.TextIOBase):
+            raise NovitoraError(f'`{field}` is a file that was opened as text: open it with "rb".')
+        elif callable(getattr(data, "seekable", None)) and data.seekable():
+            self.stream = data
+            self.start = data.tell()
+            self.size = data.seek(0, os.SEEK_END) - self.start
+            data.seek(self.start)
+        else:
+            self.bytes = data.read()
+            self.size = len(self.bytes)
+
+    def read(self, offset: int, length: int) -> Iterator[bytes]:
+        file = None if self.path is None else open(self.path, "rb")  # noqa: SIM115
+        try:
+            while length > 0:
+                wanted = min(CHUNK, length)
+                if file is not None:
+                    file.seek(offset)
+                    chunk = file.read(wanted)
+                elif self.stream is not None:
+                    with self.lock:
+                        self.stream.seek(self.start + offset)
+                        chunk = self.stream.read(wanted)
+                else:
+                    chunk = self.bytes[offset : offset + wanted]
+                if not chunk:
+                    raise NovitoraError("The file became shorter while it was being sent.")
+                offset += len(chunk)
+                length -= len(chunk)
+                yield chunk
+        finally:
+            if file is not None:
+                file.close()
+
+
+Piece = Union[bytes, Tuple[Source, int, int]]
+
+
+class Body:
+    """What a request sends: its length is known before it goes, and it can go again."""
+
+    def __init__(self, pieces: List[Piece]) -> None:
+        self.pieces = pieces
+        self.size = sum(len(piece) if isinstance(piece, bytes) else piece[2] for piece in pieces)
+
+    def __iter__(self) -> Iterator[bytes]:
+        for piece in self.pieces:
+            if isinstance(piece, bytes):
+                yield piece
+            else:
+                source, offset, length = piece
+                yield from source.read(offset, length)
+
+
+class Opened(NamedTuple):
+    source: Source
+    name: str
+
+
+def open_file(value: object, field: str) -> Opened:
+    name: object = "file"
+    if isinstance(value, File):
+        value, name = value.data, value.name
+    elif not isinstance(value, (bytes, bytearray, memoryview)):
+        name = getattr(value, "name", None)
+    source = Source(cast(Any, value), field)
+    # An open file that has no name on the disk gives a number.
+    last = re.split(r"[\\/]", name)[-1] if isinstance(name, str) else ""
+    # On Linux a name can be any bytes. What is no text in it cannot be sent.
+    return Opened(source, re.sub(r"[\ud800-\udfff]", "\ufffd", last) or "file")
+
+
+def reference_of(value: object, field: str) -> Optional[str]:
+    """The text for a field, or None when the bytes have to be sent."""
+    if isinstance(value, str):
+        if REFERENCE.match(value):
+            return value
+        # Without the text itself: it can be a link with a secret in it, or what stands in somebody's file.
+        raise NovitoraError(
+            f"`{field}` is a text, but neither a link nor an id. A link starts with https://. "
+            'For a file on your disk use from_path("…").'
+        )
+    if isinstance(value, Mapping):
+        found = cast(Mapping[str, object], value).get("id")
+        return found if isinstance(found, str) and ID.fullmatch(found) else None
+    return None
+
+
+def is_file(value: object) -> bool:
+    return isinstance(value, (File, bytes, bytearray, memoryview)) or callable(getattr(value, "read", None))
+
+
+def quoted(text: str) -> str:
+    return text.replace('"', "%22").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def form_of(fields: List[Tuple[str, Union[str, Opened]]]) -> Dict[str, Any]:
+    """A form, as the part of a ``Call`` that sends it."""
+    boundary = f"novitora-{uuid.uuid4()}"
+    pieces: List[Piece] = []
+    for field, value in fields:
+        head = f'--{boundary}\r\nContent-Disposition: form-data; name="{quoted(field)}"'
+        if isinstance(value, str):
+            pieces.append(f"{head}\r\n\r\n{value}\r\n".encode())
+            continue
+        kind = "Content-Type: application/octet-stream"
+        pieces.append(f'{head}; filename="{quoted(value.name)}"\r\n{kind}\r\n\r\n'.encode())
+        pieces.append((value.source, 0, value.source.size))
+        pieces.append(b"\r\n")
+    pieces.append(f"--{boundary}--\r\n".encode())
+    return {"body": Body(pieces), "headers": {"content-type": f"multipart/form-data; boundary={boundary}"}}
+
+
+def send_file(settings: Settings, file: Opened, key: str, options: RequestOptions) -> Flow[FileObject]:
+    """Sends a file and gives it back as the API sees it. With the same key a repeat goes on where the first stopped."""
+    source, name = file
+    own = cast(RequestOptions, {**options, "idempotency_key": key})
+    if source.size <= ONE_REQUEST:
+        call = Call("POST", "/v1/files", takes_key=True, **form_of([("file", file)]))
+        return (yield Gated(send_json(settings, call, own)))
+
+    ask = Call("POST", "/v1/files/start-upload", json={"name": name, "size": source.size}, takes_key=True)
+    uploaded: FileObject = yield from send_json(settings, ask, own)
+    # The addresses work for about an hour. On a slow line they can end before the last part went: then ask again.
+    for _ in range(ROUNDS):
+        upload = uploaded.get("upload")
+        if not upload:
+            return uploaded
+        failures: List[Exception] = []
+        missing = [part for part in upload["parts"] if not part["received"]]
+        yield All([send_part(settings, source, part, upload["headers"], options, failures) for part in missing])
+        expired = any(isinstance(error, APIError) and error.status == 404 for error in failures)
+        if failures and not expired:
+            raise failures[0]
+        if not expired:
+            return (yield from send_json(settings, Call("GET", f"/v1/files/{uploaded['id']}"), options))
+        uploaded = yield from send_json(settings, ask, own)
+    raise NovitoraError("The addresses for this upload ran out again and again: the connection is too slow.")
+
+
+def send_part(
+    settings: Settings,
+    source: Source,
+    part: Any,
+    headers: Any,
+    options: RequestOptions,
+    failures: List[Exception],
+) -> Flow[None]:
+    def put() -> Flow[None]:
+        if not failures:
+            body = Body([(source, part["offset"], part["size"])])
+            call = Call("PUT", part["url"], body=body, headers=headers, auth=False)
+            # A storage takes it, whose answer has nothing for us.
+            yield from send(settings, call, options, lambda answer: None)
+
+    try:
+        if not failures:
+            yield Gated(put())
+    except Exception as error:
+        failures.append(error)
+
+
+class Local(NamedTuple):
+    """A file of the caller's, and where its id goes: ``holder[at]``."""
+
+    field: str
+    value: object
+    holder: Any
+    at: Union[int, str]
+
+
+def prepare_input(
+    settings: Settings, input: Mapping[str, Any], key: str, options: RequestOptions
+) -> Flow[Dict[str, Any]]:
+    """Turns a tool's input into the part of a ``Call`` that sends it.
+
+    Small files travel in the start itself, so deleting the job deletes them too. Bigger ones, and files that stand
+    beside links or ids, are sent first and named by their id.
+    """
+    # Everything is looked at before anything is sent, so a slip fails at once and costs nothing.
+    fields: Dict[str, Any] = {}
+    local: List[Local] = []
+    named = 0
+
+    def look(value: object, field: str, holder: Any, place: Any) -> None:
+        nonlocal named
+        holder[place] = value
+        wants_file = field in FILE_FIELDS
+        if value is None or (isinstance(value, (str, int, float)) and not (wants_file and value)):
+            return
+        reference = reference_of(value, field)
+        if reference is not None:
+            named += 1
+            holder[place] = reference
+        elif is_file(value):
+            local.append(Local(field, value, holder, place))
+        elif wants_file:
+            raise NovitoraError(
+                f'`{field}` is no file: give a link, an id, a job, bytes, an open file, or from_path("…").'
+            )
+        # Anything else is an option that is an object, of a tool newer than this library.
+
+    for field, value in input.items():
+        if isinstance(value, (list, tuple)):
+            items = list(cast(List[object], value))
+            fields[field] = items
+            for place, one in enumerate(items):
+                look(one, field, items, place)
+        else:
+            look(value, field, fields, field)
+    if not local:
+        return {"json": fields}
+
+    files = [(one, open_file(one.value, one.field)) for one in local]
+    if not named and sum(opened.source.size for _, opened in files) <= ONE_REQUEST:
+        form: List[Tuple[str, Union[str, Opened]]] = []
+        for field, value in fields.items():
+            here = [opened for one, opened in files if one.field == field]
+            if here:
+                form.extend((field, opened) for opened in here)
+            elif isinstance(value, (list, tuple, Mapping)):
+                form.append((field, json.dumps(value, ensure_ascii=False, separators=(",", ":"))))
+            elif value is not None:
+                form.append((field, plain(value)))
+        return form_of(form)
+
+    failures: List[Exception] = []
+
+    def upload(one: Local, opened: Opened) -> Flow[None]:
+        if failures:
+            return
+        try:
+            place = one.at if isinstance(one.at, int) else 0
+            sent = yield from send_file(settings, opened, upload_key(key, one.field, place), options)
+            one.holder[one.at] = sent["id"]
+        except Exception as error:
+            failures.append(error)
+
+    yield All([upload(one, opened) for one, opened in files])
+    if failures:
+        raise failures[0]
+    return {"json": fields}

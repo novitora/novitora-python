@@ -53,7 +53,7 @@ def main() -> None:
     for required in (
         "novitora/__init__.py",
         "novitora/_client.py",
-        "novitora/_types.py",
+        "novitora/types.py",
         "novitora/py.typed",
         f"novitora-{version}.dist-info/licenses/LICENSE",
         f"novitora-{version}.dist-info/licenses/NOTICE",

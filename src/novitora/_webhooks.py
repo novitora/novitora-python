@@ -1,141 +1,150 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
 # MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
-
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
 import json
+import math
 import re
-import sys
 import time
-from typing import List, Optional, Union, cast
+from typing import TYPE_CHECKING, Any, List, Mapping, Optional, Sequence, Union, cast
 
 from ._errors import NovitoraError, WebhookVerificationError
+from ._steps import is_number
 
-if sys.version_info >= (3, 11):
-    from typing import Literal, Required, TypedDict
-else:
-    from typing_extensions import Literal, Required, TypedDict
+if TYPE_CHECKING:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-__all__ = [
-    "WEBHOOK_SIGNATURE_HEADER",
-    "WEBHOOK_TOLERANCE",
-    "WebhookEvent",
-    "WebhookEventData",
-    "verify_webhook",
-]
+    from .types import WebhookEvent
 
-WEBHOOK_TOLERANCE = 300
-"""Seconds a signature's timestamp may differ from now before ``verify_webhook()`` refuses it: the API's 5 minutes."""
-
-WEBHOOK_SIGNATURE_HEADER = "X-Novitora-Signature"
-"""The header that carries a webhook's signature: ``t=<unix seconds>,v1=<hex HMAC-SHA256>``."""
-
-_TIMESTAMP = re.compile(r"[0-9]{1,12}")
-_SIGNATURE = re.compile(r"[0-9a-fA-F]{64}")
-
-
-class WebhookEventData(TypedDict, total=False):
-    """The job the event is about. A completed job has ``fileName``, ``downloadLink`` and ``downloadExpiresAt``;
-    a failed one has ``reason`` and ``message``."""
-
-    fileId: Required[str]
-    status: Required[Literal["completed", "failed"]]
-    fileName: str
-    downloadLink: str
-    downloadExpiresAt: str
-    reason: str
-    message: str
-
-
-class WebhookEvent(TypedDict):
-    """What a webhook request carries. ``id`` stays the same when a delivery is retried."""
-
-    id: str
-    type: Literal["job.completed", "job.failed"]
-    createdAt: str
-    data: WebhookEventData
+MOST_SIGNATURES = 20
 
 
 def verify_webhook(
-    raw_body: Union[str, bytes, bytearray, memoryview],
-    header: Optional[str],
-    secret: str,
+    body: Union[str, bytes, bytearray, memoryview],
+    headers: Mapping[str, str],
     *,
-    tolerance: float = WEBHOOK_TOLERANCE,
+    secret: Union[str, Sequence[str], None] = None,
+    public_keys: Union[str, Sequence[str], None] = None,
+    endpoint_id: Optional[str] = None,
+    tolerance: float = 300,
     now: Optional[float] = None,
 ) -> WebhookEvent:
-    """Checks that a webhook request came from Novitora and returns its event.
+    """Checks that a call to your webhook came from Novitora, and gives its event.
 
-    Pass the raw body exactly as it arrived, the ``X-Novitora-Signature`` header and the endpoint's secret
-    (``whsec_...``, from ``webhooks.create()``) or the job's ``webhook_secret``. Raises
-    ``WebhookVerificationError`` when the request must be refused: answer it with 400 and do not act on it.
-    Deliveries can repeat, so skip an event whose ``id`` you have already handled.
+    Raises ``WebhookVerificationError`` when it did not: answer 400 and do nothing else. The same event can come twice,
+    so skip an ``id`` you have had.
 
-    >>> event = verify_webhook(request.body, request.headers.get("x-novitora-signature"), secret)
-    >>> if event["type"] == "job.completed":
-    ...     print(event["data"]["downloadLink"])
+    >>> event = verify_webhook(request.get_data(), request.headers, secret=secret)
+    >>> if event["type"] == "job.succeeded":
+    ...     print(event["data"]["download_url"])
+
+    :param body: The body as it arrived, before anything parses it.
+    :param headers: The headers of the call. Upper or lower case does not matter.
+    :param secret: The webhook's secret (``whsec_…``), or several while you change it.
+    :param public_keys: Instead of a secret: the list in ``webhooks.public_keys()["public_keys"]``. One that fits is
+        enough. Needs ``pip install "novitora[public-keys]"``.
+    :param endpoint_id: Goes with ``public_keys``: the webhook's id, or ``webhook_endpoint_id`` of ``account.get()`` for
+        a job's own ``webhook_url``.
+    :param tolerance: Seconds the call may be old, or early: 0 or more.
+    :param now: The time in Unix seconds, for tests.
     """
-    # Typed callers cannot pass anything else, but a parsed dict from an untyped one must fail loudly.
-    given, given_secret, given_header = cast(object, raw_body), cast(object, secret), cast(object, header)
-    if not isinstance(given_secret, str) or not given_secret:
-        raise NovitoraError("Pass verify_webhook() the endpoint's or the job's webhook secret.")
+    clock = time.time() if now is None else now
+    # With "not a number" every comparison is false, so an old call would pass.
+    if not (is_number(clock) and is_number(tolerance) and math.isfinite(clock) and 0 <= tolerance < math.inf):
+        raise NovitoraError("tolerance is a number of seconds, 0 or more, and now is a time in Unix seconds.")
+    secrets = [secret] if isinstance(secret, str) else list(secret or ())
+    public_keys = [public_keys] if isinstance(public_keys, str) else public_keys or ()
+    if not secrets and not public_keys:
+        raise NovitoraError("verify_webhook() needs the webhook's `secret`, or `public_keys` with `endpoint_id`.")
+    if public_keys and not endpoint_id:
+        raise NovitoraError(
+            "With `public_keys`, verify_webhook() needs `endpoint_id`: a call for another webhook would pass too."
+        )
+    # A key of ours that is wrong is a mistake in the setup, not a false call: it has to be seen, not answered with 400.
+    hmac_keys = [decode(one[6:]) if one.startswith("whsec_") else None for one in secrets]
+    if not all(hmac_keys):
+        raise NovitoraError("A webhook secret starts with whsec_ and is copied whole.")
+    verify_keys = [public_key_of(one) for one in public_keys]
+
+    given = cast(object, body)
     if isinstance(given, str):
-        try:
-            body = given.encode("utf-8")
-        except UnicodeEncodeError as error:
-            raise WebhookVerificationError("The raw request body is not valid UTF-8.") from error
-    elif isinstance(given, (bytes, bytearray)):
-        body = bytes(given)
-    elif isinstance(given, memoryview):
-        body = given.tobytes()
+        raw = given.encode(errors="surrogatepass")
+    elif isinstance(given, (bytes, bytearray, memoryview)):
+        raw = bytes(cast(bytes, given))
     else:
-        # A verification error, so a receiver answers 400: what a framework hands over for a request it could not
-        # read is the sender's choice, not the receiver's code.
         raise WebhookVerificationError(
-            "Pass verify_webhook() the raw request body as str or bytes, before any JSON parsing: a parsed and "
-            "re-serialised body no longer matches its signature."
+            "Give verify_webhook() the body as it arrived, as text or bytes, before anything parses it as JSON."
         )
-    if not isinstance(given_header, str) or not given_header.strip():
-        raise WebhookVerificationError("The request has no X-Novitora-Signature header.")
+    id = header_in(headers, "webhook-id")
+    sent = header_in(headers, "webhook-timestamp")
+    signatures = header_in(headers, "webhook-signature").split()[:MOST_SIGNATURES]
+    if not re.fullmatch(r"[0-9]{1,12}", sent):
+        raise WebhookVerificationError("The webhook-timestamp header is no time.")
+    if abs(clock - int(sent)) > tolerance:
+        raise WebhookVerificationError("The call is too old, or this server's clock is wrong.")
 
-    timestamp: Optional[int] = None
-    signatures: List[str] = []
-    for part in given_header.split(","):
-        key, _, value = part.strip().partition("=")
-        if key == "t" and _TIMESTAMP.fullmatch(value):
-            timestamp = int(value)
-        elif key == "v1" and _SIGNATURE.fullmatch(value):
-            signatures.append(value.lower())
-    if timestamp is None or not signatures:
-        raise WebhookVerificationError("The X-Novitora-Signature header is not t=<seconds>,v1=<signature>.")
-
-    # Whole seconds, like the header's timestamp, so the edge of the tolerance is the same in every client.
-    current = int(time.time()) if now is None else now
-    if abs(current - timestamp) > tolerance:
-        raise WebhookVerificationError(
-            f"The signature's timestamp is {round(abs(current - timestamp))} s from now, "
-            f"more than the {tolerance:g} s allowed."
-        )
+    good = False
+    text = f"{id}.{sent}.".encode(errors="surrogatepass") + raw
+    for key in hmac_keys:
+        expected = hmac.new(cast(bytes, key), text, hashlib.sha256).digest()
+        for value in values_of(signatures, "v1,"):
+            good = hmac.compare_digest(expected, value) or good
+    if verify_keys:
+        digest = hashlib.sha256(f"{endpoint_id}.".encode() + text).digest()
+        for key in verify_keys:
+            for value in values_of(signatures, "v2a,"):
+                good = fits(key, value, digest) or good
+    if not good:
+        raise WebhookVerificationError("No signature of this call fits.")
 
     try:
-        secret_bytes = secret.encode("utf-8")
-    except UnicodeEncodeError as error:
-        raise NovitoraError("The webhook secret is not valid UTF-8.") from error
-    expected = hmac.new(secret_bytes, f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
-    # Every signature is compared, not only until the first match, so the time taken says nothing either.
-    matched = False
-    for signature in signatures:
-        matched = hmac.compare_digest(signature, expected) or matched
-    if not matched:
-        raise WebhookVerificationError("No signature matches this body and secret.")
-
-    try:
-        event = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as error:
-        raise WebhookVerificationError("The signed body is not JSON.") from error
+        event = json.loads(raw)
+    except ValueError as error:
+        raise WebhookVerificationError("The body of the call is no event.") from error
     if not isinstance(event, dict):
-        raise WebhookVerificationError("The signed body is not a webhook event.")
-    return cast(WebhookEvent, event)
+        raise WebhookVerificationError("The body of the call is no event.")
+    return cast(Any, event)
+
+
+def header_in(headers: Mapping[str, str], name: str) -> str:
+    for key, value in headers.items():
+        if key.lower() == name and isinstance(cast(object, value), str) and value:
+            return value
+    raise WebhookVerificationError(f"The call has no {name} header.")
+
+
+def values_of(signatures: List[str], kind: str) -> List[bytes]:
+    return [value for one in signatures if one.startswith(kind) and (value := decode(one[len(kind) :]))]
+
+
+def decode(text: str) -> Optional[bytes]:
+    try:
+        return base64.b64decode(text + "=" * (-len(text) % 4), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+
+
+def public_key_of(text: str) -> Ed25519PublicKey:
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError as error:
+        raise NovitoraError('Public keys need one more package: pip install "novitora[public-keys]".') from error
+    key = decode(text[5:]) if text.startswith("whpk_") else None
+    if key is None or len(key) != 32:
+        raise NovitoraError("A public key starts with whpk_ and is copied whole.")
+    return Ed25519PublicKey.from_public_bytes(key)
+
+
+def fits(key: Ed25519PublicKey, signature: bytes, digest: bytes) -> bool:
+    from cryptography.exceptions import InvalidSignature
+
+    try:
+        key.verify(signature, digest)
+    except InvalidSignature:
+        return False
+    return True

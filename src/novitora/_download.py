@@ -230,6 +230,8 @@ class _Facts:
         self.size: Optional[int] = reading.size
         """Bytes, or None when the server did not say."""
         self.content_type: Optional[str] = headers.get("content-type")
+        self.is_zip: bool = reading.file is None and (self.content_type or "").lower().startswith("application/zip")
+        """True when a job has several files, and this is a ZIP with all of them."""
 
 
 class Download(_Facts):
@@ -294,7 +296,12 @@ def places(name: str, path: Union[str, os.PathLike[str]]) -> Tuple[Path, Path]:
     return target, target.with_name(f".novitora-{secrets.token_hex(6)}.part")
 
 
-def _make_ready(target: Path) -> None:
+def _make_ready(target: Path, result: _Facts) -> None:
+    if result.is_zip and target.suffix.lower() != ".zip":
+        raise NovitoraError(
+            "The result is several files, so it comes as a ZIP. End the path with .zip, or take the files of "
+            "`jobs.outputs(id)` one by one."
+        )
     # As root, the result would take the place of a device, such as /dev/null. A link to a file is replaced, never
     # followed: in a folder that others can write to, it could lead to any file of this user.
     if target.exists() and not target.is_file():
@@ -321,7 +328,7 @@ def save(
         return _save_async(download, path)
     target, partial = places(download.name, path)
     try:
-        _make_ready(target)
+        _make_ready(target, download)
         with open(partial, "xb") as file:
             for chunk in download:
                 file.write(chunk)
@@ -340,7 +347,7 @@ async def _save_async(
     result = download if isinstance(download, AsyncDownload) else await download
     target, partial = places(result.name, path)
     try:
-        _make_ready(target)
+        _make_ready(target, result)
         with open(partial, "xb") as file:
             async for chunk in result:
                 await anyio.to_thread.run_sync(file.write, chunk)

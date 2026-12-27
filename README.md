@@ -83,9 +83,9 @@ client.run("convert", {"file": film, "to": "mp4"})
 client.run("convert", {"file": film, "to": "mp3"})
 ```
 
-Files of up to 20 MB travel with the job, and `jobs.delete()` deletes them with it. Bigger ones, and those you upload,
-are sent on their own; `files.delete(id)` deletes such a file before its 24 hours are over. The job has the id in
-`inputs`.
+Files of up to 20 MB in all travel with the job, and `jobs.delete()` deletes them with it. Bigger ones, those beside a
+link or an id, and those you upload are sent on their own; `files.delete(id)` deletes such a file before its 24 hours
+are over. The job has the id in `inputs`.
 
 ## Wait, or don't
 
@@ -107,12 +107,12 @@ client.wait(started["id"])
 ```python
 save(client.download(job), "out/")  # a folder, made when it is missing: the file keeps its name
 data = client.download(job).bytes()
-for file in job["outputs"]:
+for file in client.jobs.outputs(job["id"]):
     save(client.download(file), "out/")
 ```
 
-A job with several files gives a ZIP. A download that breaks goes on where it stopped. Results are deleted after 24
-hours.
+A job with several files gives a ZIP, and the loop gives them one by one: `job["outputs"]` has only the first 100. A
+download that breaks goes on where it stopped. Results are deleted after 24 hours.
 
 ## Never pay twice
 
@@ -170,8 +170,9 @@ Give it the body as it arrived, before anything parses it: `request.get_data()` 
 answer and is not shown again. To hear about a single job, name an address in its `webhook_url`: those calls are signed
 with another secret, the one in `client.jobs.webhook_secret()`.
 
-Want no secret to keep? After `pip install "novitora[public-keys]"`, pass `public_keys`, the list from
-`client.webhooks.public_keys()`, and as `endpoint_id` the webhook's `id`.
+Want no secret to keep? After `pip install "novitora[public-keys]"`, pass
+`public_keys=client.webhooks.public_keys()["public_keys"]`, and as `endpoint_id` the webhook's `id`, or for a job's own
+`webhook_url` the `webhook_endpoint_id` of `client.account.get()`.
 
 ## Everything else
 

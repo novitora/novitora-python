@@ -100,6 +100,22 @@ def test_small_files_travel_in_the_start_itself(serve: Serve, do: Do, tmp_path: 
     ]
 
 
+def test_a_font_travels_in_the_call_that_adds_it_and_a_link_is_only_named(serve: Serve, do: Do) -> None:
+    server = serve(lambda _, reply, count: reply.json(201, {"id": "font_1", "status": "checking"}))
+    do(server, lambda client: client.fonts.add({"file": File(b"font", "Brand.ttf"), "licensed": True}))
+    request = server.seen[0]
+    form = BytesParser(policy=HTTP).parsebytes(
+        f"content-type: {request.headers['content-type']}\r\n\r\n".encode() + request.body
+    )
+    assert [part.get_payload(decode=True) for part in form.iter_parts()] == [b"font", b"true"]
+    assert re.findall(rb'name="([^"]*)"', request.body) == [b"file", b"Brand.ttf", b"licensed"]
+    link = {"file": "https://example.com/Brand.ttf", "licensed": True}
+    assert do(server, lambda client: client.fonts.add(link, idempotency_key="brand"))["id"] == "font_1"
+    assert json.loads(server.seen[1].body) == link
+    assert server.seen[1].headers["idempotency-key"] == "brand"
+    assert [one.path for one in server.seen] == ["/v1/fonts", "/v1/fonts"]
+
+
 def test_files_beside_links_are_sent_first_with_keys_that_a_second_run_makes_again(serve: Serve, do: Do) -> None:
     lock, sent = threading.Lock(), [0]
 

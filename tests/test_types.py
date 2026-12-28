@@ -37,6 +37,7 @@ def check(client: Novitora, file: FileInput, name: str) -> None:
         assert_type(one, types.Job)
     client.jobs.list(status=["failed", "canceled"])
     client.run("convert", {"file": file}, idempotencyKey="x")  # pyright: ignore
+    assert_type(client.fonts.add({"file": file, "licensed": True}), types.Font)
 
 
 async def check_async(client: AsyncNovitora, file: FileInput) -> None:
@@ -47,6 +48,7 @@ async def check_async(client: AsyncNovitora, file: FileInput) -> None:
     assert_type(page["data"], "list[types.Job]")
     assert_type(await client.wait(job), types.JobOf[types.FileInfoData])
     assert_type(await client.wait("job_1"), types.Job)
+    assert_type(await client.fonts.add({"file": file, "licensed": True}), types.Font)
 
 
 def test_only_what_came_later_may_be_missing_at_run_time_too() -> None:

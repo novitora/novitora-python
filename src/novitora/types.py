@@ -333,12 +333,13 @@ class JobWarning(TypedDict):
     it was not locked. The message says which. - `reduced`: The result is smaller or coarser than you would expect:
     fewer pixels, fewer pictures a second, flat triangles instead of smooth surfaces, a simpler drawing, or the
     exact look instead of text you can edit. The message says what. - `left_out`: Something in the file could not be
-    carried over. The message names it. - `font_replaced`: A font is neither in the file nor here, so another one
-    stands in. - `crop_cut`: The part you asked for reached past the edge, so the result is smaller. -
-    `pages_skipped`: Some of the pages you asked for are not in the file. - `signature_broken`: The PDF was signed.
-    The file has changed, so the signature no longer holds. Every tool that changes a PDF can give this one, except
-    the two that refuse a signed PDF: `ocr-pdf` and `remove-pdf-watermark`. - `accessibility_tags_lost`: The PDF had
-    tags for screen readers, and the result has lost some or all of them."""
+    carried over. The message names it. - `font_replaced`: A font that the file asks for is missing, so another one
+    stands in. The message names it and says how your team can add its own fonts (`POST /v1/fonts`). - `crop_cut`:
+    The part you asked for reached past the edge, so the result is smaller. - `pages_skipped`: Some of the pages you
+    asked for are not in the file. - `signature_broken`: The PDF was signed. The file has changed, so the signature
+    no longer holds. Every tool that changes a PDF can give this one, except the two that refuse a signed PDF:
+    `ocr-pdf` and `remove-pdf-watermark`. - `accessibility_tags_lost`: The PDF had tags for screen readers, and the
+    result has lost some or all of them."""
 
     message: str
     """For people."""
@@ -1111,6 +1112,61 @@ class PassInput(TypedDict, total=False):
     cannot change it."""
 
 
+class Font(TypedDict):
+    """A font of your team. Files that name it are drawn in it: Word, Excel and PowerPoint files, web pages, emails and
+    drawings. The words of a watermark and of subtitles are not, and neither are the jobs of a web page's pass or of
+    a test key."""
+
+    id: str
+    """Its id."""
+
+    name: str
+    """The name of the file it came in."""
+
+    family: Optional[str]
+    """The family, as the font itself says it. A file that names this family is drawn in it. Null until the font is
+    checked."""
+
+    style: Optional[str]
+    """Which one of the family it is. Null until the font is checked."""
+
+    format: Optional[str]
+    """What we keep: a WOFF or WOFF2 becomes one of these two. Null until the font is checked."""
+
+    size: Optional[int]
+    """Bytes of what we keep. Null until the font is checked."""
+
+    restricted: Optional[bool]
+    """The font says of itself that it may not be put into documents. Your licence can allow it all the same, so this
+    stops nothing. Null until the font is checked."""
+
+    status: str
+    """`checking`: we look at it, which takes seconds. `ready`: every job that starts now has it. `refused`: see
+    `error`. A refused font is gone after 24 hours."""
+
+    error: Optional[ErrorDetail]
+    """Why it was refused. Null otherwise."""
+
+    created_at: str
+    """When it was added."""
+
+    expires_at: Optional[str]
+    """Null for a team on Business or Enterprise: its fonts stay until it deletes them. For a team that has left both:
+    when we delete them, 90 days after. Until then no job uses them, and all of them are back when the team is."""
+
+
+class FontInput(TypedDict, total=False):
+    """A font, and your word that your team may use it here."""
+
+    file: FileInput
+    """The font. One of: a link (`https://…`), a file you sent (`file_…`), or the bytes themselves (`data:…;base64,…`,
+    up to 10 MB in one request). In a form upload, the font itself, up to 50 MB."""
+
+    licensed: bool
+    """Say `true`: your licence for this font allows us to keep it, and to use it in the files we make for your team.
+    Anything else answers 422 `invalid_option`."""
+
+
 class JobList(TypedDict):
     """A page of jobs."""
 
@@ -1166,6 +1222,16 @@ class DeliveryList(TypedDict):
 
     data: List[Delivery]
     """The deliveries."""
+
+    next_cursor: Optional[str]
+    """Send it as `cursor` for the next page. Null on the last."""
+
+
+class FontList(TypedDict):
+    """A page of fonts."""
+
+    data: List[Font]
+    """The fonts."""
 
     next_cursor: Optional[str]
     """Send it as `cursor` for the next page. Null on the last."""

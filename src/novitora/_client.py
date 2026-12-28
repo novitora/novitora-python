@@ -24,6 +24,7 @@ from ._resources import (
     AsyncAccount,
     AsyncDeliveries,
     AsyncFiles,
+    AsyncFonts,
     AsyncFormats,
     AsyncJobs,
     AsyncPasses,
@@ -31,6 +32,7 @@ from ._resources import (
     AsyncWebhooks,
     Deliveries,
     Files,
+    Fonts,
     Formats,
     Jobs,
     Passes,
@@ -202,6 +204,18 @@ def upload_flow(settings: Settings, file: LocalFile, options: RequestOptions) ->
     return (yield from keyed(key, send_file(settings, opened, key, given)))
 
 
+def add_font_flow(settings: Settings, input: Mapping[str, Any], options: RequestOptions) -> Flow[t.Font]:
+    given = checked(options)
+    key = given.get("idempotency_key") or new_repeat_key()
+
+    def work() -> Flow[t.Font]:
+        content = yield from prepare_input(settings, input, key, given)
+        call = Call("POST", "/v1/fonts", takes_key=True, **content)
+        return (yield from send_json(settings, call, {**given, "idempotency_key": key}))
+
+    return (yield from keyed(key, work()))
+
+
 def any_call(method: str, path: str, query: Optional[Mapping[str, Any]], json: Any, options: RequestOptions) -> Call:
     if not path.startswith("/") or path.startswith("//"):
         raise NovitoraError("The path has to begin with /, such as /v1/jobs.")
@@ -231,6 +245,26 @@ class AsyncFilesWithUpload(AsyncFiles):
         """Sends a file once, to use it in several tools. For one tool you do not need this: ``run()`` sends files
         itself."""
         return await self._client.run(upload_flow(self._client.settings, file, options))
+
+
+class FontsWithAdd(Fonts):
+    """The calls for the fonts of your team, and ``add``, which takes the font itself too."""
+
+    def add(self, input: t.FontInput, **options: Unpack[RequestOptions]) -> t.Font:
+        """Adds a font to those of your team, so that its files are drawn in it. ``"licensed": True`` is your word that
+        the font's licence allows that. It takes some seconds until the font is ``ready``: read it again with
+        ``get()``."""
+        return self._client.run(add_font_flow(self._client.settings, input, options))
+
+
+class AsyncFontsWithAdd(AsyncFonts):
+    """The calls for the fonts of your team, and ``add``, which takes the font itself too."""
+
+    async def add(self, input: t.FontInput, **options: Unpack[RequestOptions]) -> t.Font:
+        """Adds a font to those of your team, so that its files are drawn in it. ``"licensed": True`` is your word that
+        the font's licence allows that. It takes some seconds until the font is ``ready``: read it again with
+        ``get()``."""
+        return await self._client.run(add_font_flow(self._client.settings, input, options))
 
 
 class Novitora:
@@ -273,6 +307,7 @@ class Novitora:
         self.account = Account(client)
         self.deliveries = Deliveries(client)
         self.files = FilesWithUpload(client)
+        self.fonts = FontsWithAdd(client)
         self.formats = Formats(client)
         self.jobs = Jobs(client)
         self.passes = Passes(client)
@@ -396,6 +431,7 @@ class AsyncNovitora:
         self.account = AsyncAccount(client)
         self.deliveries = AsyncDeliveries(client)
         self.files = AsyncFilesWithUpload(client)
+        self.fonts = AsyncFontsWithAdd(client)
         self.formats = AsyncFormats(client)
         self.jobs = AsyncJobs(client)
         self.passes = AsyncPasses(client)

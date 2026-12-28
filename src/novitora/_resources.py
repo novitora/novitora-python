@@ -99,6 +99,25 @@ class AsyncFiles:
         return await self._client.json(Call("DELETE", f"/v1/files/{segment(id)}"), options)
 
 
+class AsyncFonts:
+    def __init__(self, client: AsyncRunner) -> None:
+        self._client = client
+
+    async def get(self, id: str, **options: Unpack[RequestOptions]) -> t.Font:
+        """Read a font"""
+        return await self._client.json(Call("GET", f"/v1/fonts/{segment(id)}"), options)
+
+    async def delete(self, id: str, **options: Unpack[RequestOptions]) -> None:
+        """Delete a font"""
+        return await self._client.json(Call("DELETE", f"/v1/fonts/{segment(id)}"), options)
+
+    def list(
+        self, *, limit: Optional[int] = None, cursor: Optional[str] = None, **options: Unpack[RequestOptions]
+    ) -> AsyncPages[t.Font]:
+        """List fonts"""
+        return AsyncPages(self._client, Call("GET", "/v1/fonts", query={"limit": limit, "cursor": cursor}), options)
+
+
 class AsyncFormats:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -317,6 +336,25 @@ class Files:
     def delete(self, id: str, **options: Unpack[RequestOptions]) -> None:
         """Delete a file now"""
         return self._client.json(Call("DELETE", f"/v1/files/{segment(id)}"), options)
+
+
+class Fonts:
+    def __init__(self, client: Runner) -> None:
+        self._client = client
+
+    def get(self, id: str, **options: Unpack[RequestOptions]) -> t.Font:
+        """Read a font"""
+        return self._client.json(Call("GET", f"/v1/fonts/{segment(id)}"), options)
+
+    def delete(self, id: str, **options: Unpack[RequestOptions]) -> None:
+        """Delete a font"""
+        return self._client.json(Call("DELETE", f"/v1/fonts/{segment(id)}"), options)
+
+    def list(
+        self, *, limit: Optional[int] = None, cursor: Optional[str] = None, **options: Unpack[RequestOptions]
+    ) -> Pages[t.Font]:
+        """List fonts"""
+        return Pages(self._client, Call("GET", "/v1/fonts", query={"limit": limit, "cursor": cursor}), options)
 
 
 class Formats:

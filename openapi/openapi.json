@@ -40,6 +40,10 @@
     {
       "name": "Account",
       "description": "Credits, limits, and passes for web pages."
+    },
+    {
+      "name": "Fonts",
+      "description": "Your team's own fonts, on Business and Enterprise."
     }
   ],
   "paths": {
@@ -5742,7 +5746,7 @@
           "Tools"
         ],
         "summary": "Make a preview picture",
-        "description": "A small picture of the first page of a PDF or Office file, of a picture, or of a video one second after its start. Takes: pdf, jpg, png, webp, gif, avif, heic, tiff, bmp, heif, cr2, cr3, crw, nef, arw, dng, raf, rw2, orf, pef, docx, doc, odt, rtf, xlsx, xls, ods, pptx, ppt, odp, docm, dot, dotx, xlsm, pptm, pot, potx, pps, ppsx, mp4, mov, m4v, webm, mkv, avi, flv, wmv, mpeg, mpg, 3gp, ogv. Gives: png. 1 credit, plus 1 for each started minute after the first. Files up to 250 MB. Works at most 15 minutes. An Office file is printed first, and may have at most 150 MB for that. A bigger one fails with `file_too_large`. You can also send a form (`multipart/form-data`) with the same fields and the file itself as `file`.",
+        "description": "A small picture of the first page of a PDF or Office file, of a picture, or of a video one second after its start. Takes: pdf, jpg, png, webp, gif, avif, heic, tiff, bmp, heif, cr2, cr3, crw, nef, arw, dng, raf, rw2, orf, pef, docx, doc, odt, rtf, xlsx, xls, ods, pptx, ppt, odp, docm, dot, dotx, xlsm, pptm, pot, potx, pps, ppsx, mp4, mov, m4v, webm, mkv, avi, flv, wmv, mpeg, mpg, 3gp, ogv. Gives: png. 1 credit, plus 1 for each started minute after the first. Files up to 250 MB. Works at most 15 minutes. An Office file is printed first, and may have at most 150 MB for that. A bigger one fails with `file_too_large`. A font that is neither in an Office file nor here is replaced by a similar one, and the warning `font_replaced` names it. You can also send a form (`multipart/form-data`) with the same fields and the file itself as `file`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Wait"
@@ -12871,6 +12875,322 @@
         ],
         "x-scope": "run"
       }
+    },
+    "/v1/fonts": {
+      "post": {
+        "operationId": "addFont",
+        "tags": [
+          "Fonts"
+        ],
+        "summary": "Add a font",
+        "description": "For teams on Business and Enterprise. Takes TTF, OTF, WOFF and WOFF2, up to 50 MB for one; a team can have 500 fonts and 1 GB together. A collection (TTC) holds several fonts: send each in a file of its own, or drop it at https://novitora.com/account/fonts. We check a font and write it anew before anything is drawn with it. That takes a few seconds, and until then it is `checking`. Every job of the team that starts once it is `ready` has it. A font of the same family and style takes the place of the one you had, which is then gone. You can also send a form (`multipart/form-data`) with the same fields and the font itself as `file`. Needs a live key of the team, which an administrator makes: not a personal key, a test key, an app's sign-in or a web page's pass.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Any text of yours, up to 255 plain characters (ASCII), remembered for 24 hours. An empty one is no key. The same font again returns the same font instead of adding it anew. After one that was refused the key is free again. When you have deleted it, every request with this key answers 409 `already_deleted` for 24 hours. The same when another font has taken its place. A different request with the same key is refused with `idempotency_key_reused`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FontInput"
+              },
+              "examples": {
+                "example": {
+                  "value": {
+                    "file": "https://example.com/fonts/BrandonGrotesque-Bold.otf",
+                    "licensed": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The font, `checking`.",
+            "headers": {
+              "Request-Id": {
+                "description": "Quote this when you write to us.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "description": "Its own address. A full address.",
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              },
+              "Idempotent-Replayed": {
+                "description": "`true` when this was made by an earlier, same request.",
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Font"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "500": {
+            "$ref": "#/components/responses/E500"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-scope": "run",
+        "x-also-accepts": [
+          "multipart/form-data"
+        ]
+      },
+      "get": {
+        "operationId": "listFonts",
+        "tags": [
+          "Fonts"
+        ],
+        "summary": "List fonts",
+        "description": "Newest first, with those that were added at https://novitora.com/account/fonts. Needs a live key of the team, which an administrator makes: not a personal key, a test key, an app's sign-in or a web page's pass.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many at most. A page can hold fewer, or none at all: only `next_cursor: null` means the end.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "`next_cursor` of the page before.",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The fonts.",
+            "headers": {
+              "Request-Id": {
+                "description": "Quote this when you write to us.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FontList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "500": {
+            "$ref": "#/components/responses/E500"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-scope": "read, or run for what the caller and its passes made"
+      }
+    },
+    "/v1/fonts/{id}": {
+      "get": {
+        "operationId": "getFont",
+        "tags": [
+          "Fonts"
+        ],
+        "summary": "Read a font",
+        "description": "Ask again until it is no longer `checking`. A font whose place another one took answers 404. Needs a live key of the team, which an administrator makes: not a personal key, a test key, an app's sign-in or a web page's pass.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The font's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The font.",
+            "headers": {
+              "Request-Id": {
+                "description": "Quote this when you write to us.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Font"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "500": {
+            "$ref": "#/components/responses/E500"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-scope": "read, or run for what the caller and its passes made"
+      },
+      "delete": {
+        "operationId": "deleteFont",
+        "tags": [
+          "Fonts"
+        ],
+        "summary": "Delete a font",
+        "description": "No job that starts after this has it. A job that is running keeps it to its end, and files that were made with it stay as they are. Needs a live key of the team, which an administrator makes: not a personal key, a test key, an app's sign-in or a web page's pass.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The font's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone. The same answer when you delete it again, for at least 30 days.",
+            "headers": {
+              "Request-Id": {
+                "description": "Quote this when you write to us.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "500": {
+            "$ref": "#/components/responses/E500"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-scope": "run"
+      }
     }
   },
   "components": {
@@ -13666,7 +13986,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "For programs. New ones can appear. Known today:\n- `unchanged`: The file came back as it was: it had this format already, we could not make it smaller (or only by losing letters or pictures), there was nothing to cut off, or it was not locked. The message says which.\n- `reduced`: The result is smaller or coarser than you would expect: fewer pixels, fewer pictures a second, flat triangles instead of smooth surfaces, a simpler drawing, or the exact look instead of text you can edit. The message says what.\n- `left_out`: Something in the file could not be carried over. The message names it.\n- `font_replaced`: A font is neither in the file nor here, so another one stands in.\n- `crop_cut`: The part you asked for reached past the edge, so the result is smaller.\n- `pages_skipped`: Some of the pages you asked for are not in the file.\n- `signature_broken`: The PDF was signed. The file has changed, so the signature no longer holds. Every tool that changes a PDF can give this one, except the two that refuse a signed PDF: `ocr-pdf` and `remove-pdf-watermark`.\n- `accessibility_tags_lost`: The PDF had tags for screen readers, and the result has lost some or all of them.",
+            "description": "For programs. New ones can appear. Known today:\n- `unchanged`: The file came back as it was: it had this format already, we could not make it smaller (or only by losing letters or pictures), there was nothing to cut off, or it was not locked. The message says which.\n- `reduced`: The result is smaller or coarser than you would expect: fewer pixels, fewer pictures a second, flat triangles instead of smooth surfaces, a simpler drawing, or the exact look instead of text you can edit. The message says what.\n- `left_out`: Something in the file could not be carried over. The message names it.\n- `font_replaced`: A font that the file asks for is missing, so another one stands in. The message names it and says how your team can add its own fonts (`POST /v1/fonts`).\n- `crop_cut`: The part you asked for reached past the edge, so the result is smaller.\n- `pages_skipped`: Some of the pages you asked for are not in the file.\n- `signature_broken`: The PDF was signed. The file has changed, so the signature no longer holds. Every tool that changes a PDF can give this one, except the two that refuse a signed PDF: `ocr-pdf` and `remove-pdf-watermark`.\n- `accessibility_tags_lost`: The PDF had tags for screen readers, and the result has lost some or all of them.",
             "examples": [
               "font_replaced"
             ]
@@ -15383,6 +15703,158 @@
         },
         "description": "What the page may do."
       },
+      "Font": {
+        "type": "object",
+        "description": "A font of your team. Files that name it are drawn in it: Word, Excel and PowerPoint files, web pages, emails and drawings. The words of a watermark and of subtitles are not, and neither are the jobs of a web page's pass or of a test key.",
+        "required": [
+          "id",
+          "name",
+          "family",
+          "style",
+          "format",
+          "size",
+          "restricted",
+          "status",
+          "error",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its id.",
+            "examples": [
+              "font_3iQ1izGx9yGQdRb4NBW0t1"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the file it came in.",
+            "examples": [
+              "BrandonGrotesque-Bold.otf"
+            ]
+          },
+          "family": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The family, as the font itself says it. A file that names this family is drawn in it. Null until the font is checked.",
+            "examples": [
+              "Brandon Grotesque"
+            ]
+          },
+          "style": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which one of the family it is. Null until the font is checked.",
+            "examples": [
+              "Bold"
+            ]
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What we keep: a WOFF or WOFF2 becomes one of these two. Null until the font is checked.",
+            "examples": [
+              "otf"
+            ],
+            "x-extensible-enum": [
+              "ttf",
+              "otf"
+            ]
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bytes of what we keep. Null until the font is checked.",
+            "format": "int64",
+            "examples": [
+              88412
+            ]
+          },
+          "restricted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The font says of itself that it may not be put into documents. Your licence can allow it all the same, so this stops nothing. Null until the font is checked."
+          },
+          "status": {
+            "type": "string",
+            "description": "`checking`: we look at it, which takes seconds. `ready`: every job that starts now has it. `refused`: see `error`. A refused font is gone after 24 hours.",
+            "examples": [
+              "ready"
+            ],
+            "x-extensible-enum": [
+              "checking",
+              "ready",
+              "refused"
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it was refused. Null otherwise."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When it was added.",
+            "format": "date-time",
+            "examples": [
+              "2026-12-21T10:00:00Z"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for a team on Business or Enterprise: its fonts stay until it deletes them. For a team that has left both: when we delete them, 90 days after. Until then no job uses them, and all of them are back when the team is.",
+            "format": "date-time",
+            "examples": [
+              "2026-12-21T10:00:00Z"
+            ]
+          }
+        },
+        "additionalProperties": true
+      },
+      "FontInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "licensed"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The font. One of: a link (`https://…`), a file you sent (`file_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). In a form upload, the font itself, up to 50 MB.",
+            "maxLength": 14000000,
+            "x-group": "file",
+            "examples": [
+              "https://example.com/fonts/BrandonGrotesque-Bold.otf"
+            ]
+          },
+          "licensed": {
+            "type": "boolean",
+            "description": "Say `true`: your licence for this font allows us to keep it, and to use it in the files we make for your team. Anything else answers 422 `invalid_option`."
+          }
+        },
+        "description": "A font, and your word that your team may use it here."
+      },
       "JobList": {
         "type": "object",
         "description": "A page of jobs.",
@@ -15522,6 +15994,31 @@
               "$ref": "#/components/schemas/Delivery"
             },
             "description": "The deliveries."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Send it as `cursor` for the next page. Null on the last."
+          }
+        },
+        "additionalProperties": true
+      },
+      "FontList": {
+        "type": "object",
+        "description": "A page of fonts.",
+        "required": [
+          "data",
+          "next_cursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Font"
+            },
+            "description": "The fonts."
           },
           "next_cursor": {
             "type": [
@@ -21928,7 +22425,7 @@
         }
       },
       "E422": {
-        "description": "`missing_option`: Something required is not there, or the tool was given nothing to do. `unknown_option`: There is no such option, field or filter here. The message names the nearest one. `invalid_option`: The value is not allowed. `option_not_supported`: The option exists, but not for this kind of file. Never for an option that is `false` or has its default value. `unsupported_conversion`: We cannot turn this format into that one. `file_not_found`: The body names a file or job we do not have. `idempotency_key_reused`: This key was already used for a different request. The message names what it made. `input_job_failed`: The job you want the file from has failed, was canceled or was deleted. `test_file_required`: Test keys take our sample files, and what their own jobs made. For your own files use a live key: a new account has 250 free credits. `limit_reached`: As many webhooks, passes, stored files, stored bytes, files in one job or pass, or addresses told about one job (10), as allowed. The message says which, and how to make room. `unsupported_file`: This tool does not take this kind of file. (Any other reason a job can fail may also come here, when we see it before we accept the job.)",
+        "description": "`missing_option`: Something required is not there, or the tool was given nothing to do. `unknown_option`: There is no such option, field or filter here. The message names the nearest one. `invalid_option`: The value is not allowed. `option_not_supported`: The option exists, but not for this kind of file. Never for an option that is `false` or has its default value. `unsupported_conversion`: We cannot turn this format into that one. `file_not_found`: The body names a file or job we do not have. `idempotency_key_reused`: This key was already used for a different request. The message names what it made. `input_job_failed`: The job you want the file from has failed, was canceled or was deleted. `test_file_required`: Test keys take our sample files, and what their own jobs made. For your own files use a live key: a new account has 250 free credits. `limit_reached`: As many webhooks, passes, fonts, stored files, stored bytes, files in one job or pass, or addresses told about one job (10), as allowed, or your plan has none of these. The message says which, and how to make room. `unsupported_file`: This tool does not take this kind of file. (Any other reason a job can fail may also come here, when we see it before we accept the job.)",
         "headers": {
           "Request-Id": {
             "description": "Quote this when you write to us.",

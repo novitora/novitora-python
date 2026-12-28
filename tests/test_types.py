@@ -25,6 +25,12 @@ def check(client: Novitora, file: FileInput, name: str) -> None:
     if data:
         assert_type(data["page_count"], Optional[int])
         data["page_cuont"]  # pyright: ignore
+    speech = client.run("transcribe", {"file": file, "deliver_to": "https://storage.example.com/text"})
+    assert_type(speech, types.JobOf[types.TranscribeData])
+    # A field that came later: a job you kept from before has none.
+    speech["delivery"]  # pyright: ignore
+    if delivery := speech.get("delivery"):
+        assert_type(delivery["host"], str)
     assert_type(client.wait("job_1"), types.Job)
     for one in client.jobs.list(status="failed"):
         assert_type(one, types.Job)

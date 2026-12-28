@@ -104,13 +104,15 @@ def render_types(spec: dict[str, Any], calls: list[dict[str, Any]]) -> str:
     for name in list(inputs):
         inputs |= set(re.findall(r'"#/components/schemas/(\w+)"', json.dumps(spec["components"]["schemas"][name])))
     out = [
-        '"""The shapes of what the API takes and answers.\n\nEvery field of an answer is always there. New ones can come, so skip'
-        " what you do not know. In what you send, every\nfield may be left out here: the API looks at that when the call is"
-        ' made.\n"""\n\n',
+        '"""The shapes of what the API takes and answers.\n\nEvery field of an answer is always there, but for the'
+        " ``NotRequired`` ones: they came later, so an answer you kept\nfrom before has none. New ones can come, so skip"
+        " what you do not know. In what you send, every field may be left out\nhere: the API looks at that when the call"
+        ' is made.\n"""\n\n',
         "from __future__ import annotations\n\nimport sys\n",
         "from typing import Any, Dict, Generic, List, Literal, Optional, Sequence, TypeVar\n\n",
         "from ._files import FileInput\n\n",
-        "if sys.version_info >= (3, 11):\n    from typing import TypedDict\nelse:\n    from typing_extensions import TypedDict\n\n",
+        "if sys.version_info >= (3, 11):\n    from typing import NotRequired, TypedDict\n",
+        "else:\n    from typing_extensions import NotRequired, TypedDict\n\n",
         'Data = TypeVar("Data")\n\n\n',
     ]
     for name, schema in spec["components"]["schemas"].items():
@@ -121,10 +123,13 @@ def render_types(spec: dict[str, Any], calls: list[dict[str, Any]]) -> str:
             fail(f"{name} has a field that Python cannot write as a name")
         required = set(schema.get("required", []))
         title = "JobOf" if name == "Job" else name
-        out.append(f"class {title}({base}{', total=False' if sent or required != set(fields) else ''}):\n")
+        out.append(f"class {title}({base}{', total=False' if sent else ''}):\n")
         out.append(doc(schema.get("description"), "    ") or '    """What the API takes here."""\n')
         for field, value in fields.items():
             kind = "Optional[Data]" if name == "Job" and field == "data" else type_of(value, files=sent)
+            # A field that came later may be missing. The others stay as they are: `job["id"]` is always there.
+            if not sent and field not in required:
+                kind = f"NotRequired[{kind}]"
             out.append(f"\n    {field}: {kind}\n{doc(value.get('description'), '    ')}")
         out.append("\n\n")
         if name == "Job":

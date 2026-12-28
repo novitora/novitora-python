@@ -241,24 +241,6 @@ The library uses the proxy and the certificates of the system. `ssl_context` tak
 a client certificate. A SOCKS proxy needs `pip install "novitora[socks]"`. A `base_url` with `http://` sends the key and
 the files unencrypted: that is for a test, or for your own network.
 
-## From 1.3 or earlier
-
-Those releases speak our old API, which is gone.
-
-| Until 1.3                                     | Since 1.4                                                      |
-| --------------------------------------------- | -------------------------------------------------------------- |
-| `client.convert("a.docx", to="pdf")`          | `client.run("convert", {"file": from_path("a.docx"), "to": "pdf"})` |
-| `client.convert(file_url=…, to="pdf")`        | `client.run("convert", {"file": "https://…", "to": "pdf"})`    |
-| `client.operations.run("merge", files=files)` | `client.run("merge-pdf", {"files": files})`                    |
-| `wait=False`, then `jobs.wait(file_id)`       | `client.start(…)`, then `client.wait(id)`                      |
-| `result.save(path)`                           | `save(client.download(job), path)`                             |
-| `client.credits.retrieve()`                   | `client.account.get()`                                         |
-| `client.sign()`                               | `client.passes.create({…})`                                    |
-| `http_client=httpx.Client(proxy=…)`           | `proxy=…`, `ssl_context=…`                                     |
-| `verify_webhook(body, header, secret)`        | `verify_webhook(body, headers, secret=secret)`                 |
-
-You need a key that begins with `nvt_`. Make one on your [API keys page](https://novitora.com/account/api-keys).
-
 ## Support
 
 Questions and bugs: [GitHub issues](https://github.com/novitora/novitora-python/issues) or the

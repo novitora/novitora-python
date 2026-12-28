@@ -12,8 +12,6 @@ posted until it is fixed.
 Fixes ship in the newest release of a supported major version. The newest major version is always supported. When a
 new one comes out, the one before it gets security fixes for at least 12 months, and this page names the last day.
 
-Releases before 1.4.0 speak our old API, which is gone.
-
 ## Keys
 
 Never paste an API key into an issue or a pull request. If one leaks, delete it on your

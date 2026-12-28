@@ -51,11 +51,15 @@ jobs:
 
   systems:
     name: Check (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.machine || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
+        include:
+          # The same macOS on an Intel Mac. GitHub often has none of the others free, and then the job ends without a start.
+          - os: macos-latest
+            machine: macos-26-intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

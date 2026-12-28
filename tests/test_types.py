@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Uptraff Ltd (Novitora). Licensed under the MIT License (see LICENSE).
 # MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
-"""Read by the type check only: pyright says so when one of the "ignore" comments is not needed any more."""
+"""Read by the type check: pyright says so when one of the "ignore" comments is not needed any more.
+Only the last one runs."""
 
 from __future__ import annotations
 
@@ -25,6 +26,12 @@ def check(client: Novitora, file: FileInput, name: str) -> None:
     if data:
         assert_type(data["page_count"], Optional[int])
         data["page_cuont"]  # pyright: ignore
+    speech = client.run("transcribe", {"file": file, "deliver_to": "https://storage.example.com/text"})
+    assert_type(speech, types.JobOf[types.TranscribeData])
+    # A field that came later: a job you kept from before has none.
+    speech["delivery"]  # pyright: ignore
+    if delivery := speech.get("delivery"):
+        assert_type(delivery["host"], str)
     assert_type(client.wait("job_1"), types.Job)
     for one in client.jobs.list(status="failed"):
         assert_type(one, types.Job)
@@ -40,3 +47,8 @@ async def check_async(client: AsyncNovitora, file: FileInput) -> None:
     assert_type(page["data"], "list[types.Job]")
     assert_type(await client.wait(job), types.JobOf[types.FileInfoData])
     assert_type(await client.wait("job_1"), types.Job)
+
+
+def test_only_what_came_later_may_be_missing_at_run_time_too() -> None:
+    assert "delivery" in types.JobOf.__optional_keys__
+    assert {"id", "status", "data"} <= types.JobOf.__required_keys__

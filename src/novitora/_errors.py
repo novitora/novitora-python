@@ -43,7 +43,7 @@ class APIError(NovitoraError):
     status: int
     """The HTTP status."""
     code: Optional[str]
-    """For programs, such as ``unknown_option``. A code never changes its meaning; new ones can appear."""
+    """For programs, such as ``unknown_option``. New codes can appear."""
     param: Optional[str]
     """The field the error is about."""
     retryable: bool

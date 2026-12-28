@@ -45,11 +45,11 @@ class AsyncDeliveries:
         self._client = client
 
     async def get(self, id: str, **options: Unpack[RequestOptions]) -> t.Delivery:
-        """Read one"""
+        """Read a delivery"""
         return await self._client.json(Call("GET", f"/v1/deliveries/{segment(id)}"), options)
 
     async def resend(self, id: str, **options: Unpack[RequestOptions]) -> t.Delivery:
-        """Send it again"""
+        """Send a delivery again"""
         return await self._client.json(Call("POST", f"/v1/deliveries/{segment(id)}/resend", only_refused=True), options)
 
     def list(
@@ -226,15 +226,15 @@ class AsyncWebhooks:
         return await self._client.json(Call("POST", "/v1/webhooks", json=input, takes_key=True), options)
 
     async def get(self, id: str, **options: Unpack[RequestOptions]) -> t.Webhook:
-        """Read one"""
+        """Read a webhook"""
         return await self._client.json(Call("GET", f"/v1/webhooks/{segment(id)}"), options)
 
     async def update(self, id: str, input: t.WebhookUpdate, **options: Unpack[RequestOptions]) -> t.Webhook:
-        """Change one"""
+        """Change a webhook"""
         return await self._client.json(Call("PATCH", f"/v1/webhooks/{segment(id)}", json=input), options)
 
     async def delete(self, id: str, **options: Unpack[RequestOptions]) -> None:
-        """Remove one"""
+        """Remove a webhook"""
         return await self._client.json(Call("DELETE", f"/v1/webhooks/{segment(id)}"), options)
 
     async def test(self, id: str, **options: Unpack[RequestOptions]) -> t.Delivery:
@@ -256,7 +256,7 @@ class AsyncWebhooks:
     def list(
         self, *, limit: Optional[int] = None, cursor: Optional[str] = None, **options: Unpack[RequestOptions]
     ) -> AsyncPages[t.Webhook]:
-        """List them"""
+        """List webhooks"""
         return AsyncPages(self._client, Call("GET", "/v1/webhooks", query={"limit": limit, "cursor": cursor}), options)
 
 
@@ -265,11 +265,11 @@ class Deliveries:
         self._client = client
 
     def get(self, id: str, **options: Unpack[RequestOptions]) -> t.Delivery:
-        """Read one"""
+        """Read a delivery"""
         return self._client.json(Call("GET", f"/v1/deliveries/{segment(id)}"), options)
 
     def resend(self, id: str, **options: Unpack[RequestOptions]) -> t.Delivery:
-        """Send it again"""
+        """Send a delivery again"""
         return self._client.json(Call("POST", f"/v1/deliveries/{segment(id)}/resend", only_refused=True), options)
 
     def list(
@@ -446,15 +446,15 @@ class Webhooks:
         return self._client.json(Call("POST", "/v1/webhooks", json=input, takes_key=True), options)
 
     def get(self, id: str, **options: Unpack[RequestOptions]) -> t.Webhook:
-        """Read one"""
+        """Read a webhook"""
         return self._client.json(Call("GET", f"/v1/webhooks/{segment(id)}"), options)
 
     def update(self, id: str, input: t.WebhookUpdate, **options: Unpack[RequestOptions]) -> t.Webhook:
-        """Change one"""
+        """Change a webhook"""
         return self._client.json(Call("PATCH", f"/v1/webhooks/{segment(id)}", json=input), options)
 
     def delete(self, id: str, **options: Unpack[RequestOptions]) -> None:
-        """Remove one"""
+        """Remove a webhook"""
         return self._client.json(Call("DELETE", f"/v1/webhooks/{segment(id)}"), options)
 
     def test(self, id: str, **options: Unpack[RequestOptions]) -> t.Delivery:
@@ -476,5 +476,5 @@ class Webhooks:
     def list(
         self, *, limit: Optional[int] = None, cursor: Optional[str] = None, **options: Unpack[RequestOptions]
     ) -> Pages[t.Webhook]:
-        """List them"""
+        """List webhooks"""
         return Pages(self._client, Call("GET", "/v1/webhooks", query={"limit": limit, "cursor": cursor}), options)

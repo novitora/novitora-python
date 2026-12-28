@@ -430,6 +430,71 @@ class Run(Protocol):
     @overload
     def __call__(
         self,
+        tool: Literal["transcribe"],
+        input: t.TranscribeInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Job], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.JobOf[t.TranscribeData]:
+        """Speech to text"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["make-speech"],
+        input: t.MakeSpeechInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Job], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.JobOf[t.MakeSpeechData]:
+        """Text to speech"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["colorize-image"],
+        input: t.ColorizeImageInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Job], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Job:
+        """Colour an old photo"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["remove-image-watermark"],
+        input: t.RemoveImageWatermarkInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Job], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Job:
+        """Remove an image watermark"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["read-bank-statement"],
+        input: t.ReadBankStatementInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Job], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.JobOf[t.ReadBankStatementData]:
+        """Bank statement to a table"""
+        ...
+
+    @overload
+    def __call__(
+        self,
         tool: Literal[
             "convert",
             "compress-pdf",
@@ -462,6 +527,11 @@ class Run(Protocol):
             "clean-audio",
             "file-info",
             "capture-webpage",
+            "transcribe",
+            "make-speech",
+            "colorize-image",
+            "remove-image-watermark",
+            "read-bank-statement",
         ],
         input: Mapping[str, Any],
         *,
@@ -893,6 +963,71 @@ class AsyncRun(Protocol):
     @overload
     async def __call__(
         self,
+        tool: Literal["transcribe"],
+        input: t.TranscribeInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Job], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.JobOf[t.TranscribeData]:
+        """Speech to text"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["make-speech"],
+        input: t.MakeSpeechInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Job], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.JobOf[t.MakeSpeechData]:
+        """Text to speech"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["colorize-image"],
+        input: t.ColorizeImageInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Job], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Job:
+        """Colour an old photo"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["remove-image-watermark"],
+        input: t.RemoveImageWatermarkInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Job], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Job:
+        """Remove an image watermark"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["read-bank-statement"],
+        input: t.ReadBankStatementInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Job], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.JobOf[t.ReadBankStatementData]:
+        """Bank statement to a table"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
         tool: Literal[
             "convert",
             "compress-pdf",
@@ -925,6 +1060,11 @@ class AsyncRun(Protocol):
             "clean-audio",
             "file-info",
             "capture-webpage",
+            "transcribe",
+            "make-speech",
+            "colorize-image",
+            "remove-image-watermark",
+            "read-bank-statement",
         ],
         input: Mapping[str, Any],
         *,
@@ -1159,6 +1299,44 @@ class Start(Protocol):
 
     @overload
     def __call__(
+        self, tool: Literal["transcribe"], input: t.TranscribeInput, **options: Unpack[RequestOptions]
+    ) -> t.JobOf[t.TranscribeData]:
+        """Speech to text"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["make-speech"], input: t.MakeSpeechInput, **options: Unpack[RequestOptions]
+    ) -> t.JobOf[t.MakeSpeechData]:
+        """Text to speech"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["colorize-image"], input: t.ColorizeImageInput, **options: Unpack[RequestOptions]
+    ) -> t.Job:
+        """Colour an old photo"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["remove-image-watermark"],
+        input: t.RemoveImageWatermarkInput,
+        **options: Unpack[RequestOptions],
+    ) -> t.Job:
+        """Remove an image watermark"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["read-bank-statement"], input: t.ReadBankStatementInput, **options: Unpack[RequestOptions]
+    ) -> t.JobOf[t.ReadBankStatementData]:
+        """Bank statement to a table"""
+        ...
+
+    @overload
+    def __call__(
         self,
         tool: Literal[
             "convert",
@@ -1192,6 +1370,11 @@ class Start(Protocol):
             "clean-audio",
             "file-info",
             "capture-webpage",
+            "transcribe",
+            "make-speech",
+            "colorize-image",
+            "remove-image-watermark",
+            "read-bank-statement",
         ],
         input: Mapping[str, Any],
         **options: Unpack[RequestOptions],
@@ -1425,6 +1608,44 @@ class AsyncStart(Protocol):
 
     @overload
     async def __call__(
+        self, tool: Literal["transcribe"], input: t.TranscribeInput, **options: Unpack[RequestOptions]
+    ) -> t.JobOf[t.TranscribeData]:
+        """Speech to text"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["make-speech"], input: t.MakeSpeechInput, **options: Unpack[RequestOptions]
+    ) -> t.JobOf[t.MakeSpeechData]:
+        """Text to speech"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["colorize-image"], input: t.ColorizeImageInput, **options: Unpack[RequestOptions]
+    ) -> t.Job:
+        """Colour an old photo"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["remove-image-watermark"],
+        input: t.RemoveImageWatermarkInput,
+        **options: Unpack[RequestOptions],
+    ) -> t.Job:
+        """Remove an image watermark"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["read-bank-statement"], input: t.ReadBankStatementInput, **options: Unpack[RequestOptions]
+    ) -> t.JobOf[t.ReadBankStatementData]:
+        """Bank statement to a table"""
+        ...
+
+    @overload
+    async def __call__(
         self,
         tool: Literal[
             "convert",
@@ -1458,6 +1679,11 @@ class AsyncStart(Protocol):
             "clean-audio",
             "file-info",
             "capture-webpage",
+            "transcribe",
+            "make-speech",
+            "colorize-image",
+            "remove-image-watermark",
+            "read-bank-statement",
         ],
         input: Mapping[str, Any],
         **options: Unpack[RequestOptions],

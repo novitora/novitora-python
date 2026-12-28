@@ -86,7 +86,7 @@ def test_each_entry_of_jobs_keeps_its_own_options_and_equal_files_have_keys_of_t
     ("given", "message"),
     [
         ({"files": ["file_1", "a.pdf"]}, r"`files\[1\]` is a text, but neither a link nor an id"),
-        ({"files": [b"a", from_path("/none/b.pdf")]}, "No such file"),
+        ({"files": [b"a", from_path("/none/b.pdf")]}, r"b\.pdf"),
         ({"jobs": [{"file": "file_1"}, b"a"]}, r"`jobs\[1\]` is not what one job takes"),
         ({"jobs": [{"file": "file_1"}, {"file": {"name": "a"}}]}, r"`jobs\[1\].file` is no file"),
         ({"files": [File(b"a", "a.pdf")] * 1001}, "takes 1000 files or jobs"),

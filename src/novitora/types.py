@@ -41,50 +41,51 @@ class ErrorDetail(TypedDict):
     or a share page), not a file. Send a link that downloads the file itself, or upload it. A page you really want:
     `from_format` = `html` in `convert`, a `name` that ends in `.html` in an import, or `capture-webpage`.
     (retryable: no) - `upload_limit_reached`: As much came in today as one day allows, and we had not fetched this
-    link yet. Start it again after midnight UTC. (retryable: yes) - `file_not_found`: The file was deleted, or its
-    time ran out, before the job ended. (retryable: no) - `file_too_large`: Bigger than your account or this tool
-    allows, in bytes or in pixels, or the files of one job have more than 1 GB together. (retryable: no) -
-    `file_empty`: The file has no content. (retryable: no) - `file_damaged`: The file is broken and cannot be read.
-    (retryable: no) - `content_refused`: We cannot work on this content: the law, safety or our rules forbid it.
-    (retryable: no) - `password_required`: The file is locked. Send `password`. (retryable: no) - `password_wrong`:
-    The password does not open the file. (retryable: no) - `too_many_pages`: More pages than this tool takes.
-    (retryable: no) - `no_such_page`: The file has none of the pages you asked for. (retryable: no) -
-    `outside_file`: The part you asked for lies wholly outside the file: a crop beside the picture, or a start after
-    the end of the recording. (retryable: no) - `nothing_found`: The file holds nothing for this tool to work on: no
-    text, no pictures, no sound, no subject, no watermark. The message says what was missing. (retryable: no) -
-    `cannot_make_result`: The file is fine, but this result cannot be made from it: a surface that is not closed,
-    more rows than the format holds, letters that would be lost, a signature that would break, no page left. The
-    message says why. (retryable: no) - `result_too_large`: It would make more than 5,000 files, one file over 2 GB,
-    or more than 10 GB together. For a team that has never bought credits: more than 500 files, or 1 GB together.
-    With a test key: more than 100 files, or 100 MB. (retryable: no) - `too_many_files`: The other job made more
-    files than this tool takes. (retryable: no) - `no_input_files`: The other job made no files. When it only read
-    one, as `file-info` does, that file's id is in its `inputs`. (retryable: no) - `input_job_failed`: The job this
-    one waited for failed, was canceled or was deleted. (retryable: no) - `cannot_fit_size`: The result cannot be
-    made as small as `max_bytes`. (retryable: no) - `max_credits_reached`: The job would cost more than
-    `max_credits`. (retryable: no) - `insufficient_credits`: The credits ran out, or the payment they came from was
-    paid back. The youngest jobs stop first, so that older ones can end. (retryable: no) - `spending_cap_reached`:
-    The spending limit of the key, person or app, for the day or for the month, was used up, or somebody lowered it
-    below what its jobs had reserved. The youngest jobs stop first. (retryable: no) - `pass_used_up`: The pass's
-    credits ran out. Its youngest jobs stop first. (retryable: no) - `waited_too_long`: It waited 3 days without
-    starting, or 1 hour while we had its tool switched off. (For a job that takes the results of others, the 3 days
-    begin when the last of them ends.) (retryable: yes) - `no_longer_offered`: We had to take this tool away while
-    the job waited. The message says why, and what to use instead. (retryable: no) - `access_ended`: While it was
-    waiting, the key that started it was switched off or changed at once, its app was disconnected, its person left
-    or may no longer make keys, or we stopped the team or the app. Jobs that already run end normally. With access
-    again the same request, with the same `Idempotency-Key`, starts a new job. (retryable: yes) -
-    `time_limit_reached`: It needed more time (`max_run_seconds` of the tool) or memory than one job may have, or we
-    saw at once that it would. (retryable: no) - `job_canceled`: Somebody canceled it. (retryable: no) -
-    `internal_error`: Our fault. (retryable: yes) Why a file can fail: `file_unreachable`, `file_access_denied`,
-    `file_is_web_page`, `file_too_large`, `file_empty`, `upload_limit_reached`, `test_file_required` (a test key
-    sent something that is none of our samples), `access_ended` (we stopped the app that sent the link),
-    `internal_error` (our fault, so send it again). Why a result does not get to your own storage: `JobDelivery` has
-    the list."""
+    link yet. Start it again after midnight UTC. (Never a job of a batch: it waits.) (retryable: yes) -
+    `file_not_found`: The file was deleted, or its time ran out, before the job ended. (retryable: no) -
+    `file_too_large`: Bigger than your account or this tool allows, in bytes or in pixels, or the files of one job
+    have more than 1 GB together. (retryable: no) - `file_empty`: The file has no content. (retryable: no) -
+    `file_damaged`: The file is broken and cannot be read. (retryable: no) - `content_refused`: We cannot work on
+    this content: the law, safety or our rules forbid it. (retryable: no) - `password_required`: The file is locked.
+    Send `password`. (retryable: no) - `password_wrong`: The password does not open the file. (retryable: no) -
+    `too_many_pages`: More pages than this tool takes. (retryable: no) - `no_such_page`: The file has none of the
+    pages you asked for. (retryable: no) - `outside_file`: The part you asked for lies wholly outside the file: a
+    crop beside the picture, or a start after the end of the recording. (retryable: no) - `nothing_found`: The file
+    holds nothing for this tool to work on: no text, no pictures, no sound, no subject, no watermark. The message
+    says what was missing. (retryable: no) - `cannot_make_result`: The file is fine, but this result cannot be made
+    from it: a surface that is not closed, more rows than the format holds, letters that would be lost, a signature
+    that would break, no page left. The message says why. (retryable: no) - `result_too_large`: It would make more
+    than 5,000 files, one file over 2 GB, or more than 10 GB together. For a team that has never bought credits:
+    more than 500 files, or 1 GB together. With a test key: more than 100 files, or 100 MB. (retryable: no) -
+    `too_many_files`: The other job made more files than this tool takes. (retryable: no) - `no_input_files`: The
+    other job made no files. When it only read one, as `file-info` does, that file's id is in its `inputs`.
+    (retryable: no) - `input_job_failed`: The job this one waited for failed, was canceled or was deleted.
+    (retryable: no) - `cannot_fit_size`: The result cannot be made as small as `max_bytes`. (retryable: no) -
+    `max_credits_reached`: The job would cost more than `max_credits`. (retryable: no) - `insufficient_credits`: The
+    credits ran out, or the payment they came from was paid back. The youngest jobs stop first, so that older ones
+    can end. (retryable: no) - `spending_cap_reached`: The spending limit of the key, person or app, for the day or
+    for the month, was used up, or somebody lowered it below what its jobs had reserved. The youngest jobs stop
+    first. (retryable: no) - `pass_used_up`: The pass's credits ran out. Its youngest jobs stop first. (retryable:
+    no) - `waited_too_long`: It waited 3 days without starting (5 days in a batch), or 1 hour while we had its tool
+    switched off (a job of a batch goes on waiting). (For a job that takes the results of others, the 3 days begin
+    when the last of them ends.) (retryable: yes) - `no_longer_offered`: We had to take this tool away while the job
+    waited. The message says why, and what to use instead. (retryable: no) - `access_ended`: While it was waiting,
+    the key that started it was switched off or changed at once, its app was disconnected, its person left or may no
+    longer make keys, or we stopped the team or the app. Jobs that already run end normally. With access again the
+    same request, with the same `Idempotency-Key`, starts a new job. (retryable: yes) - `time_limit_reached`: It
+    needed more time (`max_run_seconds` of the tool) or memory than one job may have, or we saw at once that it
+    would. (retryable: no) - `job_canceled`: Somebody canceled it. (retryable: no) - `internal_error`: Our fault.
+    (retryable: yes) Why a file can fail: `file_unreachable`, `file_access_denied`, `file_is_web_page`,
+    `file_too_large`, `file_empty`, `upload_limit_reached`, `test_file_required` (a test key sent something that is
+    none of our samples), `access_ended` (we stopped the app that sent the link), `internal_error` (our fault, so
+    send it again). Why a result does not get to your own storage: `JobDelivery` has the list."""
 
     message: str
     """For people: what happened and what to do. The words can change."""
 
     param: Optional[str]
-    """The field it is about. For one entry of a list its place can follow, counted from 0: `files[2]`."""
+    """The field it is about. For one entry of a list its place can follow, counted from 0: `files[2]`, or
+    `jobs[12].quality` in a batch."""
 
     retryable: bool
     """True only when sending the same thing again can work, after `Retry-After` if there is one."""
@@ -146,7 +147,7 @@ class FileObject(TypedDict):
 
     expires_at: Optional[str]
     """When we delete it. Moves later while a job still needs the file, but no file sent for a job or made by one lives
-    longer than 7 days. Null would mean that it has no end; no file is like that today."""
+    longer than 7 days. Null for a result of a batch that has not ended: its time begins when the whole batch has."""
 
 
 class Upload(TypedDict):
@@ -226,6 +227,12 @@ class StartUploadInput(TypedDict, total=False):
 
 class _JobOfLater(TypedDict, total=False):
     """What came later: an answer you kept from before has none of it."""
+
+    batch_id: Optional[str]
+    """The batch it belongs to. Null for a job that was started alone."""
+
+    batch_index: Optional[int]
+    """Its place in the list that started the batch, counted from 0. Null for a job that was started alone."""
 
     delivery: Optional[JobDelivery]
     """How the result got to your own storage. Null when the job was started without `deliver_to`."""
@@ -316,8 +323,8 @@ class JobOf(_JobOfLater, Generic[Data]):
     """When it ended."""
 
     expires_at: Optional[str]
-    """When its files and data are deleted. Null until it ends. A result that another job still needs stays longer: its
-    own `expires_at` says how long."""
+    """When its files and data are deleted. Null until it ends; for a job of a batch, until the whole batch has ended.
+    A result that another job still needs stays longer: its own `expires_at` says how long."""
 
 
 Job = JobOf[Dict[str, Any]]
@@ -381,6 +388,102 @@ class JobDelivery(TypedDict):
 
     finished_at: Optional[str]
     """When it was delivered, or when we gave up. Null until then."""
+
+
+class Batch(TypedDict):
+    """Many jobs of one tool, started with one call. As JSON it is always under 95 KB, so a webhook stays under 100 KB."""
+
+    id: str
+    """Its id."""
+
+    tool: str
+    """The tool that all its jobs run."""
+
+    status: str
+    """It has ended when this is `finished` or `canceled`; these never change. `finished` says only that every job has
+    ended: how many of them succeeded stands in `counts`. `canceled` says that somebody stopped the batch. Anything
+    else (`queued`, `running`, or a word you do not know) means: not yet. After its last job it stays `running` for
+    a moment longer, while we pack the download."""
+
+    counts: BatchCounts
+
+    failures: Optional[List[BatchFailure]]
+    """The jobs that failed so far, in the order you sent them. The first 100, or fewer when that would make the batch
+    too long; all of them: `GET /v1/jobs?batch_id=…&status=failed`. Null in a list of batches: read the batch for
+    them."""
+
+    download_url: Optional[str]
+    """All results in one ZIP, from the moment the batch has ended until `expires_at`. A job that made several files
+    has a folder of its own; a name that comes twice gets its `batch_index` in front. Extra files (those with a
+    `label`) are not in it. With your key the same is at `/v1/batches/{id}/content`. Null before the end, when the
+    batch was canceled, when there are no files, when a file of a result has been deleted, when the key makes no
+    links, and when the results are more than one job may make: 5,000 files or 10 GB together (500 files or 1 GB for
+    a team that has never bought credits, 100 files or 100 MB with a test key). In rare cases also when packing them
+    fails on our side: the batch ends all the same. Then take them from the jobs, one by one."""
+
+    credits: int
+    """What its jobs have cost so far. Each job costs what it would cost alone, and the batch itself nothing."""
+
+    reference: Optional[str]
+    """Yours, as you sent it."""
+
+    flow: Optional[str]
+    """The flow of yours that started it, as you sent it."""
+
+    test: bool
+    """Made with a test key."""
+
+    created_at: str
+    """When we accepted it."""
+
+    started_at: Optional[str]
+    """When its first job began to run."""
+
+    finished_at: Optional[str]
+    """When it ended."""
+
+    expires_at: Optional[str]
+    """When the files and data of its jobs are deleted. Null until it ends."""
+
+
+class BatchCounts(TypedDict):
+    """How far its jobs are. The last five add up to `total`."""
+
+    total: int
+    """Jobs in the batch."""
+
+    queued: int
+    """Not begun yet."""
+
+    running: int
+    """Running now, or done and on the way to `deliver_to`."""
+
+    succeeded: int
+    """Ended with a result."""
+
+    failed: int
+    """Ended without one. Free."""
+
+    canceled: int
+    """Canceled. Free."""
+
+
+class BatchFailure(TypedDict):
+    """A job of the batch that failed, and why."""
+
+    batch_index: int
+    """Its place in the list you sent, counted from 0: `files[17]` or `jobs[17]` is 17."""
+
+    job_id: str
+    """The job. Read it for more."""
+
+    name: Optional[str]
+    """The name of its first file. Null when we never learned it, or when the tool takes none."""
+
+    reference: Optional[str]
+    """The job's `reference`."""
+
+    error: ErrorDetail
 
 
 class Price(TypedDict):
@@ -579,11 +682,12 @@ class Webhook(TypedDict):
 
     events: List[str]
     """What we tell you about: `job.succeeded`, `job.failed`, `job.canceled`. More can come; you only get one that you
-    asked for."""
+    asked for. About a batch: `batch.finished` and `batch.canceled`. The jobs of a batch are not told one by one, so
+    whoever starts batches asks for these two."""
 
     tools: List[str]
     """Only jobs of these tools. `[]` means all. Should events come one day that are about no job, this does not hold
-    them back."""
+    them back. It holds for batches too: a batch has one tool."""
 
     auth: WebhookAuth
 
@@ -669,14 +773,15 @@ class WebhookEvent(TypedDict):
     come twice."""
 
     type: str
-    """`job.succeeded`, `job.failed`, `job.canceled`, or `webhook.test` for a sample you asked for. Read this first,
-    and skip a type you do not know."""
+    """`job.succeeded`, `job.failed`, `job.canceled`, `batch.finished`, `batch.canceled`, or `webhook.test` for a
+    sample you asked for. Read this first, and skip a type you do not know."""
 
     timestamp: str
     """When it happened. Events of different jobs can arrive in any order."""
 
     data: Dict[str, Any]
-    """What it is about. For every type that starts with `job.`, and for `webhook.test`, this is a `Job`."""
+    """What it is about. For every type that starts with `job.`, and for `webhook.test`, this is a `Job`. For every
+    type that starts with `batch.` it is a `Batch`."""
 
 
 class WebhookSecret(TypedDict):
@@ -707,7 +812,14 @@ class WebhookPublicKeys(TypedDict):
     """The newest first: one normally, two for the 90 days in which we change ours. Then we sign with both."""
 
 
-class Delivery(TypedDict):
+class _DeliveryLater(TypedDict, total=False):
+    """What came later: an answer you kept from before has none of it."""
+
+    batch_id: Optional[str]
+    """The batch it is about. Null when it is not about a batch."""
+
+
+class Delivery(_DeliveryLater):
     """One event sent to one address."""
 
     id: str
@@ -830,10 +942,12 @@ class WebhookInput(TypedDict, total=False):
 
     events: Sequence[str]
     """Only these: `job.succeeded`, `job.failed`, `job.canceled`. All three when left out, and no others when there are
-    more kinds one day. One we do not know is refused, and so is an empty list: to stop the calls, use `enabled`."""
+    more kinds one day. One we do not know is refused, and so is an empty list: to stop the calls, use `enabled`.
+    About a batch: `batch.finished` and `batch.canceled`. The jobs of a batch are not told one by one, so whoever
+    starts batches asks for these two. They come only when you name them."""
 
     tools: Sequence[str]
-    """Only jobs of these tools. All when left out or `[]`."""
+    """Only jobs of these tools. All when left out or `[]`. It holds for batches too: a batch has one tool."""
 
     enabled: bool
     """Switch it on or off. A new webhook is on when this is left out."""
@@ -863,10 +977,11 @@ class WebhookUpdate(TypedDict, total=False):
 
     events: Sequence[str]
     """Only these: `job.succeeded`, `job.failed`, `job.canceled`. An empty list is refused: to stop the calls, use
-    `enabled`."""
+    `enabled`. About a batch: `batch.finished` and `batch.canceled`. The jobs of a batch are not told one by one, so
+    whoever starts batches asks for these two."""
 
     tools: Sequence[str]
-    """Only jobs of these tools. `[]`: all."""
+    """Only jobs of these tools. `[]`: all. It holds for batches too: a batch has one tool."""
 
     enabled: bool
     """Switch it on or off."""
@@ -930,7 +1045,15 @@ class AccountCredits(TypedDict):
     `402` can pass by itself."""
 
 
-class AccountLimits(TypedDict):
+class _AccountLimitsLater(TypedDict, total=False):
+    """What came later: an answer you kept from before has none of it."""
+
+    queued_batch_jobs: int
+    """Jobs of all your batches together that have not ended, at most: 10,000 for a team. They do not count in
+    `queued_jobs`, so a batch never keeps you from starting single jobs."""
+
+
+class AccountLimits(_AccountLimitsLater):
     """The numbers that hold for you. They can be raised for one account. A team that has never bought credits gets a
     tenth of what others may send, keep, download and make with one job, and a tenth of the webhooks. All apps of a
     team together get at most half of each amount the team has, so an app sees that half here. The half of the
@@ -970,9 +1093,9 @@ class AccountLimits(TypedDict):
 
     downloaded_bytes_per_day: int
     """What may be downloaded by link in a day, by anybody. A quarter of it may be read with your key as well, and what
-    we put into your own storage (`deliver_to`) counts there. Any one file, or ZIP of a job, gets a tenth of the
-    whole team's number by link, so one shared link cannot stop the others. The bytes that go out are counted; each
-    opening of a link counts as at least 64 KB."""
+    we put into your own storage (`deliver_to`) counts there. Any one file, or ZIP of a job or a batch, gets a tenth
+    of the whole team's number by link, so one shared link cannot stop the others. The bytes that go out are
+    counted; each opening of a link counts as at least 64 KB."""
 
     webhooks: int
     """Addresses, at most; 5 for a test key. Switched-off ones do not count."""
@@ -1020,7 +1143,8 @@ class AccountCaller(TypedDict):
     """Minutes we worked today on jobs of yours that ended without a price: canceled, stopped at a limit, failed. Our
     own faults do not count, nor does a job that ended before it began because an older one needed its credits or
     its key lost its access. A started job with a fixed price counts as that price, and each such job counts at
-    least 5 seconds. Whole minutes here; inside we count to the second. Always 0 with a test key."""
+    least 5 seconds. When a batch is canceled, its jobs that had not begun do not count, and the batch counts once,
+    like a job. Whole minutes here; inside we count to the second. Always 0 with a test key."""
 
     unpaid_minutes_left: Optional[int]
     """How many more such minutes until nothing more of yours starts before midnight UTC. At 0 a start answers 429
@@ -1172,6 +1296,16 @@ class JobList(TypedDict):
 
     data: List[Job]
     """The jobs."""
+
+    next_cursor: Optional[str]
+    """Send it as `cursor` for the next page. Null on the last."""
+
+
+class BatchList(TypedDict):
+    """A page of batches."""
+
+    data: List[Batch]
+    """The batches."""
 
     next_cursor: Optional[str]
     """Send it as `cursor` for the next page. Null on the last."""
@@ -3910,3 +4044,1828 @@ class ReadBankStatementInput(TypedDict, total=False):
     expires_in: int
     """Delete the job's files and data this many seconds after it ends. When left out: 24 hours. A result that another
     job still needs stays until that job has ended."""
+
+
+class ConvertBatchInput(TypedDict, total=False):
+    """What a batch of `convert` takes. Give either `files` or `jobs`, never both. With `files`, `to` is needed too."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    to: str
+    """The format you want, for example `pdf`. For every file. More under `to` in `ConvertInput`."""
+
+    from_format: str
+    """What the file is now. For every file. More under `from_format` in `ConvertInput`."""
+
+    pages: str
+    """PDF only: the pages to convert, for example `1-3,5` or `4-` (page 4 to the end). For every file. More under
+    `pages` in `ConvertInput`."""
+
+    password: str
+    """PDF only: opens a locked PDF. For every file. More under `password` in `ConvertInput`."""
+
+    quality: int
+    """1 to 100. For every file. More under `quality` in `ConvertInput`."""
+
+    width: int
+    """Width of the result in pixels (pictures, video). For every file. More under `width` in `ConvertInput`."""
+
+    height: int
+    """Height of the result in pixels (pictures, video). For every file. More under `height` in `ConvertInput`."""
+
+    max_bytes: int
+    """Make the video no bigger than this many bytes: `16000000` for 16 MB. For every file. More under `max_bytes` in
+    `ConvertInput`."""
+
+    dpi: int
+    """Sharpness when a page or a drawing becomes a picture (from `pdf`, `html`, `csv`, `txt`, `svg`, `eps` and Office
+    files). For every file. More under `dpi` in `ConvertInput`."""
+
+    color: Literal["color", "gray", "black_white"]
+    """Colours of the result, when a page becomes a picture or a picture becomes a drawing. For every file. More under
+    `color` in `ConvertInput`."""
+
+    strip_metadata: bool
+    """Remove camera, place and author details from pictures, also from those that go into a PDF. For every file. More
+    under `strip_metadata` in `ConvertInput`."""
+
+    auto_orient: bool
+    """Turn a photo the way it was taken. For every file. More under `auto_orient` in `ConvertInput`."""
+
+    icon_size: Literal[16, 24, 32, 48, 64, 72, 96, 128, 256]
+    """One size for the icon, in pixels (to `ico`). For every file. More under `icon_size` in `ConvertInput`."""
+
+    ocr: bool
+    """Read the text on scanned pages (PDF to Word, Excel, CSV or text). For every file. More under `ocr` in
+    `ConvertInput`."""
+
+    language: str
+    """Language of the text to read (with `ocr`, and when a picture or a comic becomes text): one, or up to three with
+    commas between and the main one first, from `en`, `de`, `fr`, `es`, `pt`, `it`, `id`, `ja` and `zh` (simplified
+    Chinese). For every file. More under `language` in `ConvertInput`."""
+
+    sheet: str
+    """Only this sheet of a workbook, by its name or its number: `Budget` or `2` (to `csv`). For every file. More under
+    `sheet` in `ConvertInput`."""
+
+    fit_width: bool
+    """Make every sheet as wide as one page, so that no column lands on another page; a wide sheet is turned sideways
+    (Excel and other tables to `pdf`). For every file. More under `fit_width` in `ConvertInput`."""
+
+    layout: Literal["editable", "exact"]
+    """PDF to `docx` or `odt`: easy to edit, or looking exactly the same. For every file. More under `layout` in
+    `ConvertInput`."""
+
+    pdfa_level: Literal["1b", "2b", "3b"]
+    """Which PDF/A (to `pdfa`). For every file. More under `pdfa_level` in `ConvertInput`."""
+
+    page_size: Literal["a4", "a5", "letter"]
+    """Page size when an e-book, a comic or a text file becomes a PDF. For every file. More under `page_size` in
+    `ConvertInput`."""
+
+    page_numbers: bool
+    """Print page numbers when an e-book or a text file becomes a PDF. For every file. More under `page_numbers` in
+    `ConvertInput`."""
+
+    start_seconds: float
+    """Start of the part you want (video, audio). For every file. More under `start_seconds` in `ConvertInput`."""
+
+    end_seconds: float
+    """End of the part you want (video, audio), after `start_seconds`. For every file. More under `end_seconds` in
+    `ConvertInput`."""
+
+    speed: float
+    """Playback speed (video, audio). For every file. More under `speed` in `ConvertInput`."""
+
+    pitch_semitones: float
+    """Move the pitch up, or down when negative, without changing the length (sound to sound). For every file. More
+    under `pitch_semitones` in `ConvertInput`."""
+
+    crop_x: int
+    """Left edge of the part to keep, in pixels (video). For every file. More under `crop_x` in `ConvertInput`."""
+
+    crop_y: int
+    """Top edge of the part to keep, in pixels (video). For every file. More under `crop_y` in `ConvertInput`."""
+
+    crop_width: int
+    """Width of the part to keep, in pixels (video). For every file. More under `crop_width` in `ConvertInput`."""
+
+    crop_height: int
+    """Height of the part to keep, in pixels (video). For every file. More under `crop_height` in `ConvertInput`."""
+
+    frame_rate: int
+    """Frames a second (video to `gif`). For every file. More under `frame_rate` in `ConvertInput`."""
+
+    rotate: Literal[90, 180, 270]
+    """Turn the video, degrees clockwise (to `mp4`, `webm`). For every file. More under `rotate` in `ConvertInput`."""
+
+    flip: Literal["horizontal", "vertical"]
+    """Mirror the video (to `mp4`, `webm`). For every file. More under `flip` in `ConvertInput`."""
+
+    short_side: int
+    """Size a video by its shorter side, for example 720, whichever way it is held (to `mp4`, `webm`). For every file.
+    More under `short_side` in `ConvertInput`."""
+
+    fit: Literal["contain", "pad", "cover", "fill"]
+    """How `width` and `height` work together. For every file. More under `fit` in `ConvertInput`."""
+
+    video_codec: Literal["h264", "hevc", "av1", "vp9", "copy"]
+    """How the picture is packed: `h264`, `hevc` or `av1` to `mp4`, `vp9` or `av1` to `webm`. For every file. More
+    under `video_codec` in `ConvertInput`."""
+
+    video_bitrate_kbps: int
+    """Exact bitrate of the picture (video). For every file. More under `video_bitrate_kbps` in `ConvertInput`."""
+
+    audio_codec: Literal["aac", "mp3", "opus", "alac"]
+    """How the sound is packed: `aac`, `mp3` or `opus` to `mp4`, `aac` or `alac` to `m4a`. For every file. More under
+    `audio_codec` in `ConvertInput`."""
+
+    audio_bitrate_kbps: int
+    """Exact bitrate of the sound (video, audio; not `wav`, `flac` or `aiff`, and not with `audio_codec` = `alac`). For
+    every file. More under `audio_bitrate_kbps` in `ConvertInput`."""
+
+    audio_channels: Literal[1, 2]
+    """1 makes the sound mono, which is all a speech service needs and half the size as `wav`; 2 is stereo (to sound).
+    For every file. More under `audio_channels` in `ConvertInput`."""
+
+    sample_rate_hz: Literal[8000, 16000, 22050, 24000, 32000, 44100, 48000]
+    """Sound samples a second (to sound). For every file. More under `sample_rate_hz` in `ConvertInput`."""
+
+    keep_all_audio: bool
+    """Keep every audio track, not only the first (video). For every file. More under `keep_all_audio` in
+    `ConvertInput`."""
+
+    keep_subtitles: bool
+    """Keep subtitle tracks (video). For every file. More under `keep_subtitles` in `ConvertInput`."""
+
+    transparent_color: str
+    """Make this colour see-through (`svg` to `png`), for example `#ffffff`. For every file. More under
+    `transparent_color` in `ConvertInput`."""
+
+    transparency_threshold: float
+    """How close to `transparent_color` still counts. For every file. More under `transparency_threshold` in
+    `ConvertInput`."""
+
+    from_unit: Literal["mm", "inch", "m"]
+    """What one unit in your file means: `stl`, `obj`, `ply`, `off`, `3ds` and `x` do not say it. For every file. More
+    under `from_unit` in `ConvertInput`."""
+
+    jobs: Sequence[ConvertInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/convert`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries. All jobs of a batch together read at most 10,000 files, and at most 1,000 of these stand
+    in the request itself (`data:…`)."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class CompressPdfBatchInput(TypedDict, total=False):
+    """What a batch of `compress-pdf` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    level: int
+    """1 keeps the best look, 4 makes the smallest file: pictures get 300, 175, 150 or 72 dots an inch. For every file.
+    More under `level` in `CompressPdfInput`."""
+
+    max_bytes: int
+    """Make the result no bigger than this many bytes: `2000000` for 2 MB. For every file. More under `max_bytes` in
+    `CompressPdfInput`."""
+
+    profile: Literal["general", "web", "print", "archive", "scanned"]
+    """What the copy is for. For every file. More under `profile` in `CompressPdfInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `CompressPdfInput`."""
+
+    keep_password: bool
+    """The smaller copy of a locked PDF opens with the same `password`. For every file. More under `keep_password` in
+    `CompressPdfInput`."""
+
+    jobs: Sequence[CompressPdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/compress-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class CompressImageBatchInput(TypedDict, total=False):
+    """What a batch of `compress-image` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    quality: int
+    """1 to 100. For every file. More under `quality` in `CompressImageInput`."""
+
+    max_bytes: int
+    """Make the result no bigger than this many bytes: `2000000` for 2 MB. For every file. More under `max_bytes` in
+    `CompressImageInput`."""
+
+    width: int
+    """Width of the result in pixels. For every file. More under `width` in `CompressImageInput`."""
+
+    height: int
+    """Height of the result in pixels. For every file. More under `height` in `CompressImageInput`."""
+
+    fit: Literal["contain", "pad", "cover", "fill"]
+    """How `width` and `height` work together. For every file. More under `fit` in `CompressImageInput`."""
+
+    strip_metadata: bool
+    """Remove camera, place and author details too, which makes it a little smaller. For every file. More under
+    `strip_metadata` in `CompressImageInput`."""
+
+    jobs: Sequence[CompressImageInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/compress-image`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class MergePdfBatchInput(TypedDict, total=False):
+    """What a batch of `merge-pdf` takes. This tool takes `jobs` only."""
+
+    jobs: Sequence[MergePdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/merge-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries. All jobs of a batch together read at most 10,000 files, and at most 1,000 of these stand
+    in the request itself (`data:…`)."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+
+class SplitPdfBatchInput(TypedDict, total=False):
+    """What a batch of `split-pdf` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    ranges: str
+    """One new PDF for each part: `1-3,4-7,8-` makes three, and `8-` is page 8 to the end. For every file. More under
+    `ranges` in `SplitPdfInput`."""
+
+    every: int
+    """A new PDF every this many pages. For every file. More under `every` in `SplitPdfInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `SplitPdfInput`."""
+
+    jobs: Sequence[SplitPdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/split-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class OcrPdfBatchInput(TypedDict, total=False):
+    """What a batch of `ocr-pdf` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    language: str
+    """Language of the text in the file: one, or up to three with commas between and the main one first, from `en`,
+    `de`, `fr`, `es`, `pt`, `it`, `id`, `ja` and `zh` (simplified Chinese). For every file. More under `language` in
+    `OcrPdfInput`."""
+
+    deskew: bool
+    """Straighten crooked pages, which also makes the reading much better. For every file. More under `deskew` in
+    `OcrPdfInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `OcrPdfInput`."""
+
+    jobs: Sequence[OcrPdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/ocr-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class RemoveBackgroundBatchInput(TypedDict, total=False):
+    """What a batch of `remove-background` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    jobs: Sequence[RemoveBackgroundInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/remove-background`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class UpscaleImageBatchInput(TypedDict, total=False):
+    """What a batch of `upscale-image` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    scale: Literal[2, 4]
+    """How many times bigger. For every file. More under `scale` in `UpscaleImageInput`."""
+
+    kind: Literal["photo", "art"]
+    """What the picture is. For every file. More under `kind` in `UpscaleImageInput`."""
+
+    restore_faces: bool
+    """Repair faces. For every file. More under `restore_faces` in `UpscaleImageInput`."""
+
+    jobs: Sequence[UpscaleImageInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/upscale-image`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class RemoveMetadataBatchInput(TypedDict, total=False):
+    """What a batch of `remove-metadata` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    jobs: Sequence[RemoveMetadataInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/remove-metadata`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class DeletePdfPagesBatchInput(TypedDict, total=False):
+    """What a batch of `delete-pdf-pages` takes. Give either `files` or `jobs`, never both. With `files`, `pages` is
+    needed too."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    pages: str
+    """Pages to remove, for example `2,5-7`. For every file. More under `pages` in `DeletePdfPagesInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `DeletePdfPagesInput`."""
+
+    jobs: Sequence[DeletePdfPagesInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/delete-pdf-pages`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class ReorderPdfPagesBatchInput(TypedDict, total=False):
+    """What a batch of `reorder-pdf-pages` takes. Give either `files` or `jobs`, never both. With `files`, `order` is
+    needed too."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    order: str
+    """The new order, for example `3,1,2`, `300,1-299` or `10-1` (backwards). For every file. More under `order` in
+    `ReorderPdfPagesInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `ReorderPdfPagesInput`."""
+
+    jobs: Sequence[ReorderPdfPagesInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/reorder-pdf-pages`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class RotatePdfBatchInput(TypedDict, total=False):
+    """What a batch of `rotate-pdf` takes. Give either `files` or `jobs`, never both. With `files`, `rotate` is needed
+    too."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    rotate: Literal[90, 180, 270]
+    """Degrees clockwise, added to the way each page stands now. For every file. More under `rotate` in
+    `RotatePdfInput`."""
+
+    pages: str
+    """Pages to turn, for example `1-3,5` or `8-` (page 8 to the end). For every file. More under `pages` in
+    `RotatePdfInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `RotatePdfInput`."""
+
+    jobs: Sequence[RotatePdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/rotate-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class CropPdfBatchInput(TypedDict, total=False):
+    """What a batch of `crop-pdf` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    crop_top_mm: float
+    """Millimetres to cut off the top. For every file. More under `crop_top_mm` in `CropPdfInput`."""
+
+    crop_right_mm: float
+    """Millimetres to cut off the right side. For every file. More under `crop_right_mm` in `CropPdfInput`."""
+
+    crop_bottom_mm: float
+    """Millimetres to cut off the bottom. For every file. More under `crop_bottom_mm` in `CropPdfInput`."""
+
+    crop_left_mm: float
+    """Millimetres to cut off the left side. For every file. More under `crop_left_mm` in `CropPdfInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `CropPdfInput`."""
+
+    jobs: Sequence[CropPdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/crop-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class ProtectPdfBatchInput(TypedDict, total=False):
+    """What a batch of `protect-pdf` takes. Give either `files` or `jobs`, never both. With `files`, at least one of
+    `open_password`, `edit_password` is needed too."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    open_password: str
+    """The new password people need to open the file. For every file. More under `open_password` in `ProtectPdfInput`."""
+
+    edit_password: str
+    """The password that lifts the limits set in `allow`. For every file. More under `edit_password` in
+    `ProtectPdfInput`."""
+
+    allow: str
+    """What people may do without the edit password: `nothing`, or some of print, copy, edit, comment, fill_forms,
+    assemble with commas between. For every file. More under `allow` in `ProtectPdfInput`."""
+
+    password: str
+    """Opens a PDF that is locked already. For every file. More under `password` in `ProtectPdfInput`."""
+
+    jobs: Sequence[ProtectPdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/protect-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class UnlockPdfBatchInput(TypedDict, total=False):
+    """What a batch of `unlock-pdf` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    password: str
+    """The password that opens it. For every file. More under `password` in `UnlockPdfInput`."""
+
+    jobs: Sequence[UnlockPdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/unlock-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class CleanPdfBatchInput(TypedDict, total=False):
+    """What a batch of `clean-pdf` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `CleanPdfInput`."""
+
+    jobs: Sequence[CleanPdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/clean-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class GrayscalePdfBatchInput(TypedDict, total=False):
+    """What a batch of `grayscale-pdf` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `GrayscalePdfInput`."""
+
+    jobs: Sequence[GrayscalePdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/grayscale-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class RepairPdfBatchInput(TypedDict, total=False):
+    """What a batch of `repair-pdf` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `RepairPdfInput`."""
+
+    jobs: Sequence[RepairPdfInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/repair-pdf`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class PdfToOnePageBatchInput(TypedDict, total=False):
+    """What a batch of `pdf-to-one-page` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `PdfToOnePageInput`."""
+
+    jobs: Sequence[PdfToOnePageInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/pdf-to-one-page`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class RemovePdfWatermarkBatchInput(TypedDict, total=False):
+    """What a batch of `remove-pdf-watermark` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `RemovePdfWatermarkInput`."""
+
+    jobs: Sequence[RemovePdfWatermarkInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/remove-pdf-watermark`, so it can have its own `reference`, `file_name`,
+    `deliver_to`, `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`;
+    everything else belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class ExtractPdfImagesBatchInput(TypedDict, total=False):
+    """What a batch of `extract-pdf-images` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    to: Literal["png", "jpg", "gif"]
+    """Picture format. For every file. More under `to` in `ExtractPdfImagesInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `ExtractPdfImagesInput`."""
+
+    jobs: Sequence[ExtractPdfImagesInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/extract-pdf-images`, so it can have its own `reference`, `file_name`,
+    `deliver_to`, `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`;
+    everything else belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class CropImageBatchInput(TypedDict, total=False):
+    """What a batch of `crop-image` takes. Give either `files` or `jobs`, never both. With `files`, `crop_width` and
+    `crop_height` are needed too."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    crop_x: int
+    """Left edge in pixels. For every file. More under `crop_x` in `CropImageInput`."""
+
+    crop_y: int
+    """Top edge in pixels. For every file. More under `crop_y` in `CropImageInput`."""
+
+    crop_width: int
+    """Width to keep in pixels. For every file. More under `crop_width` in `CropImageInput`."""
+
+    crop_height: int
+    """Height to keep in pixels. For every file. More under `crop_height` in `CropImageInput`."""
+
+    jobs: Sequence[CropImageInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/crop-image`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class MakeThumbnailBatchInput(TypedDict, total=False):
+    """What a batch of `make-thumbnail` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    width: int
+    """Width in pixels. For every file. More under `width` in `MakeThumbnailInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `MakeThumbnailInput`."""
+
+    jobs: Sequence[MakeThumbnailInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/make-thumbnail`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class AddWatermarkBatchInput(TypedDict, total=False):
+    """What a batch of `add-watermark` takes. Give either `files` or `jobs`, never both. With `files`, `text` is needed
+    too."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    text: str
+    """The words to write. For every file. More under `text` in `AddWatermarkInput`."""
+
+    opacity: float
+    """How visible, 0.1 to 0.9. For every file. More under `opacity` in `AddWatermarkInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `AddWatermarkInput`."""
+
+    jobs: Sequence[AddWatermarkInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/add-watermark`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class EditMetadataBatchInput(TypedDict, total=False):
+    """What a batch of `edit-metadata` takes. Give either `files` or `jobs`, never both. With `files`, at least one of
+    `title`, `author`, `description`, `copyright`, `taken_at`, `latitude`, `longitude`, `clear` is needed too."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    title: str
+    """Title. For every file. More under `title` in `EditMetadataInput`."""
+
+    author: str
+    """Author. For every file. More under `author` in `EditMetadataInput`."""
+
+    description: str
+    """Description. For every file. More under `description` in `EditMetadataInput`."""
+
+    copyright: str
+    """Copyright line. For every file. More under `copyright` in `EditMetadataInput`."""
+
+    taken_at: str
+    """When it was taken, with time zone. For every file. More under `taken_at` in `EditMetadataInput`."""
+
+    latitude: float
+    """Place, north to south. For every file. More under `latitude` in `EditMetadataInput`."""
+
+    longitude: float
+    """Place, east to west. For every file. More under `longitude` in `EditMetadataInput`."""
+
+    clear: str
+    """Details to remove, comma-separated, from: title, author, description, copyright, taken_at, location (the place).
+    For every file. More under `clear` in `EditMetadataInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `EditMetadataInput`."""
+
+    jobs: Sequence[EditMetadataInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/edit-metadata`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class CompressVideoBatchInput(TypedDict, total=False):
+    """What a batch of `compress-video` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    quality: int
+    """1 to 100. For every file. More under `quality` in `CompressVideoInput`."""
+
+    max_bytes: int
+    """Make the result no bigger than this many bytes: `2000000` for 2 MB. For every file. More under `max_bytes` in
+    `CompressVideoInput`."""
+
+    jobs: Sequence[CompressVideoInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/compress-video`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class EditVideoBatchInput(TypedDict, total=False):
+    """What a batch of `edit-video` takes. Give either `files` or `jobs`, never both. With `files`, at least one of
+    `start_seconds`, `end_seconds`, `crop_x`, `crop_y`, `crop_width`, `crop_height`, `width`, `height`,
+    `short_side`, `speed`, `mute`, `rotate`, `flip` is needed too."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    start_seconds: float
+    """Where to begin. For every file. More under `start_seconds` in `EditVideoInput`."""
+
+    end_seconds: float
+    """Where to stop, after `start_seconds`. For every file. More under `end_seconds` in `EditVideoInput`."""
+
+    crop_x: int
+    """Left edge of the part to keep, in pixels. For every file. More under `crop_x` in `EditVideoInput`."""
+
+    crop_y: int
+    """Top edge of the part to keep, in pixels. For every file. More under `crop_y` in `EditVideoInput`."""
+
+    crop_width: int
+    """Width of the part to keep, in pixels. For every file. More under `crop_width` in `EditVideoInput`."""
+
+    crop_height: int
+    """Height of the part to keep, in pixels. For every file. More under `crop_height` in `EditVideoInput`."""
+
+    width: int
+    """Width of the result in pixels. For every file. More under `width` in `EditVideoInput`."""
+
+    height: int
+    """Height of the result in pixels. For every file. More under `height` in `EditVideoInput`."""
+
+    short_side: int
+    """Size the video by its shorter side, for example 720, whichever way it is held. For every file. More under
+    `short_side` in `EditVideoInput`."""
+
+    fit: Literal["contain", "pad", "cover", "fill"]
+    """How `width` and `height` work together. For every file. More under `fit` in `EditVideoInput`."""
+
+    speed: float
+    """Playback speed. For every file. More under `speed` in `EditVideoInput`."""
+
+    mute: bool
+    """Remove the sound. For every file. More under `mute` in `EditVideoInput`."""
+
+    rotate: Literal[90, 180, 270]
+    """Degrees clockwise. For every file. More under `rotate` in `EditVideoInput`."""
+
+    flip: Literal["horizontal", "vertical"]
+    """Mirror it. For every file. More under `flip` in `EditVideoInput`."""
+
+    jobs: Sequence[EditVideoInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/edit-video`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class AddSubtitlesBatchInput(TypedDict, total=False):
+    """What a batch of `add-subtitles` takes. This tool takes `jobs` only."""
+
+    jobs: Sequence[AddSubtitlesInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/add-subtitles`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries. All jobs of a batch together read at most 10,000 files, and at most 1,000 of these stand
+    in the request itself (`data:…`)."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+
+class CleanAudioBatchInput(TypedDict, total=False):
+    """What a batch of `clean-audio` takes. Give either `files` or `jobs`, never both. With `files`, at least one of
+    `remove_noise`, `remove_silence`, `loudness_lufs` is needed too."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    remove_noise: bool
+    """Take out background noise. For every file. More under `remove_noise` in `CleanAudioInput`."""
+
+    remove_silence: bool
+    """Cut out long pauses. For every file. More under `remove_silence` in `CleanAudioInput`."""
+
+    silence_seconds: float
+    """A pause this long is cut. For every file. More under `silence_seconds` in `CleanAudioInput`."""
+
+    silence_level_db: int
+    """Quieter than this counts as silence. For every file. More under `silence_level_db` in `CleanAudioInput`."""
+
+    loudness_lufs: Literal[-14, -16, -23]
+    """Even out to this loudness. For every file. More under `loudness_lufs` in `CleanAudioInput`."""
+
+    to: Literal["mp3", "wav", "m4a", "flac"]
+    """Format of the result. For every file. More under `to` in `CleanAudioInput`."""
+
+    jobs: Sequence[CleanAudioInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/clean-audio`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class FileInfoBatchInput(TypedDict, total=False):
+    """What a batch of `file-info` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    password: str
+    """Only for a locked PDF. For every file. More under `password` in `FileInfoInput`."""
+
+    jobs: Sequence[FileInfoInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/file-info`, so it can have its own `reference`, `max_credits` or `webhook_url`.
+    Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class CaptureWebpageBatchInput(TypedDict, total=False):
+    """What a batch of `capture-webpage` takes. This tool takes `jobs` only."""
+
+    jobs: Sequence[CaptureWebpageInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/capture-webpage`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+
+class TranscribeBatchInput(TypedDict, total=False):
+    """What a batch of `transcribe` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    language: str
+    """The language that is spoken, by its code: `en`, `de`, `pt` and 97 more. For every file. More under `language` in
+    `TranscribeInput`."""
+
+    jobs: Sequence[TranscribeInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/transcribe`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class MakeSpeechBatchInput(TypedDict, total=False):
+    """What a batch of `make-speech` takes. Give either `files` or `jobs`, never both. An entry of `jobs` can have
+    `text` instead of a file."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    voice: Literal["bella", "nicole", "sarah", "sky", "adam", "michael", "emma", "isabella", "george", "lewis"]
+    """Who reads. For every file. More under `voice` in `MakeSpeechInput`."""
+
+    speed: float
+    """How fast it is read. For every file. More under `speed` in `MakeSpeechInput`."""
+
+    to: Literal["mp3", "wav"]
+    """Format. For every file. More under `to` in `MakeSpeechInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `MakeSpeechInput`."""
+
+    jobs: Sequence[MakeSpeechInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/make-speech`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class ColorizeImageBatchInput(TypedDict, total=False):
+    """What a batch of `colorize-image` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    jobs: Sequence[ColorizeImageInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/colorize-image`, so it can have its own `reference`, `file_name`, `deliver_to`,
+    `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`; everything else
+    belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class RemoveImageWatermarkBatchInput(TypedDict, total=False):
+    """What a batch of `remove-image-watermark` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    jobs: Sequence[RemoveImageWatermarkInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/remove-image-watermark`, so it can have its own `reference`, `file_name`,
+    `deliver_to`, `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`;
+    everything else belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""
+
+
+class ReadBankStatementBatchInput(TypedDict, total=False):
+    """What a batch of `read-bank-statement` takes. Give either `files` or `jobs`, never both."""
+
+    files: Sequence[FileInput]
+    """The files, up to 1,000. Each becomes a job of its own with the options beside it. (To put several files into one
+    result, use `jobs`.) Each is a link (`https://…`), a file you sent (`file_…`), the result of another job,
+    finished or not (`job_…`), or the bytes themselves (`data:…;base64,…`, up to 10 MB in one request). The same
+    file may stand here twice."""
+
+    to: Literal["xlsx", "csv"]
+    """Format. For every file. More under `to` in `ReadBankStatementInput`."""
+
+    password: str
+    """Opens a locked PDF. For every file. More under `password` in `ReadBankStatementInput`."""
+
+    jobs: Sequence[ReadBankStatementInput]
+    """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
+    would send to `POST /v1/tools/read-bank-statement`, so it can have its own `reference`, `file_name`,
+    `deliver_to`, `max_credits` or `webhook_url`. Beside `jobs` stand only `webhook_url`, `reference` and `flow`;
+    everything else belongs in the entries."""
+
+    webhook_url: str
+    """We call this address once, when the whole batch has ended, whatever way it ended, with a `WebhookEvent` whose
+    `data` is the `Batch`. Any public HTTPS address, signed with the secret from `GET /v1/webhook-secret`, with the
+    same rules as for a single job. Its jobs are not told one by one, except where an entry of `jobs` names an
+    address of its own."""
+
+    reference: str
+    """Your own note or number for the batch, but not a person's name. Comes back in the batch and in webhooks, and you
+    can search by it. Every job that has no `reference` of its own gets it too."""
+
+    flow: str
+    """Which flow or integration of yours starts it. Comes back in the batch, in webhooks and in every job that names
+    no other, so a flow that begins when a batch ends can skip the ones it started itself."""
+
+    max_credits: int
+    """For each job, never for the whole batch: a job stops, free of charge, before it costs more than this. When the
+    starting price of one of them is higher, nothing starts. The batch can cost at most this times the number of its
+    files."""
+
+    expires_in: int
+    """Delete the files and data this many seconds after the whole batch has ended, so its download is complete until
+    then. When left out: 24 hours."""

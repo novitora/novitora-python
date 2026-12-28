@@ -38,7 +38,7 @@ def names_of(read: Callable[[str], str]) -> Set[str]:
             names |= {f"novitora.{one}" for one in ast.literal_eval(node.value)}
     spec = json.loads(read("openapi/openapi.json"))
     for path, methods in spec["paths"].items():
-        if "post" in methods and (tool := re.fullmatch(r"/v1/tools/([a-z0-9-]+)", path)):
+        if "post" in methods and (tool := re.fullmatch(r"/v1/(?:tools/|(?=batches/))([a-z0-9/-]+)", path)):
             schema = methods["post"]["requestBody"]["content"]["application/json"]["schema"]["$ref"].split("/")[-1]
             names |= {f"{tool[1]} {field}" for field in spec["components"]["schemas"][schema]["properties"]}
     return names

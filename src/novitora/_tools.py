@@ -1695,3 +1695,1705 @@ class AsyncStart(Protocol):
     async def __call__(self, tool: str, input: Mapping[str, Any], **options: Unpack[RequestOptions]) -> t.Job:
         """A tool that is newer than this library."""
         ...
+
+
+class RunBatch(Protocol):
+    @overload
+    def __call__(
+        self,
+        tool: Literal["convert"],
+        input: t.ConvertBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Convert a file: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["compress-pdf"],
+        input: t.CompressPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Compress a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["compress-image"],
+        input: t.CompressImageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Compress an image: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["merge-pdf"],
+        input: t.MergePdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Merge files into one PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["split-pdf"],
+        input: t.SplitPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Split a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["ocr-pdf"],
+        input: t.OcrPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Make a scan searchable: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["remove-background"],
+        input: t.RemoveBackgroundBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove a background: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["upscale-image"],
+        input: t.UpscaleImageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Make an image bigger and sharper: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["remove-metadata"],
+        input: t.RemoveMetadataBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove hidden details: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["delete-pdf-pages"],
+        input: t.DeletePdfPagesBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Delete pages: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["reorder-pdf-pages"],
+        input: t.ReorderPdfPagesBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Reorder pages: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["rotate-pdf"],
+        input: t.RotatePdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Rotate pages: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["crop-pdf"],
+        input: t.CropPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Crop a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["protect-pdf"],
+        input: t.ProtectPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Lock a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["unlock-pdf"],
+        input: t.UnlockPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Unlock a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["clean-pdf"],
+        input: t.CleanPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Clean a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["grayscale-pdf"],
+        input: t.GrayscalePdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Make a PDF grey: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["repair-pdf"],
+        input: t.RepairPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Repair a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["pdf-to-one-page"],
+        input: t.PdfToOnePageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """One long page: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["remove-pdf-watermark"],
+        input: t.RemovePdfWatermarkBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove a PDF watermark: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["extract-pdf-images"],
+        input: t.ExtractPdfImagesBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Get the pictures out of a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["crop-image"],
+        input: t.CropImageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Crop an image: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["make-thumbnail"],
+        input: t.MakeThumbnailBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Make a preview picture: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["add-watermark"],
+        input: t.AddWatermarkBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Add a watermark: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["edit-metadata"],
+        input: t.EditMetadataBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Edit details: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["compress-video"],
+        input: t.CompressVideoBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Compress a video: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["edit-video"],
+        input: t.EditVideoBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Cut, crop, resize, turn, mute or speed up a video: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["add-subtitles"],
+        input: t.AddSubtitlesBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Add subtitles: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["clean-audio"],
+        input: t.CleanAudioBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Clean up a recording: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["file-info"],
+        input: t.FileInfoBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Read a file's facts: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["capture-webpage"],
+        input: t.CaptureWebpageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Save a web page: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["transcribe"],
+        input: t.TranscribeBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Speech to text: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["make-speech"],
+        input: t.MakeSpeechBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Text to speech: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["colorize-image"],
+        input: t.ColorizeImageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Colour an old photo: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["remove-image-watermark"],
+        input: t.RemoveImageWatermarkBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove an image watermark: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["read-bank-statement"],
+        input: t.ReadBankStatementBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Bank statement to a table: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal[
+            "convert",
+            "compress-pdf",
+            "compress-image",
+            "merge-pdf",
+            "split-pdf",
+            "ocr-pdf",
+            "remove-background",
+            "upscale-image",
+            "remove-metadata",
+            "delete-pdf-pages",
+            "reorder-pdf-pages",
+            "rotate-pdf",
+            "crop-pdf",
+            "protect-pdf",
+            "unlock-pdf",
+            "clean-pdf",
+            "grayscale-pdf",
+            "repair-pdf",
+            "pdf-to-one-page",
+            "remove-pdf-watermark",
+            "extract-pdf-images",
+            "crop-image",
+            "make-thumbnail",
+            "add-watermark",
+            "edit-metadata",
+            "compress-video",
+            "edit-video",
+            "add-subtitles",
+            "clean-audio",
+            "file-info",
+            "capture-webpage",
+            "transcribe",
+            "make-speech",
+            "colorize-image",
+            "remove-image-watermark",
+            "read-bank-statement",
+        ],
+        input: Mapping[str, Any],
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> InputDoesNotFitTheTool:
+        """A field is misspelt, belongs to another tool, or has the wrong type."""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: str,
+        input: Mapping[str, Any],
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """A tool that is newer than this library."""
+        ...
+
+
+class AsyncRunBatch(Protocol):
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["convert"],
+        input: t.ConvertBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Convert a file: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["compress-pdf"],
+        input: t.CompressPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Compress a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["compress-image"],
+        input: t.CompressImageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Compress an image: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["merge-pdf"],
+        input: t.MergePdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Merge files into one PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["split-pdf"],
+        input: t.SplitPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Split a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["ocr-pdf"],
+        input: t.OcrPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Make a scan searchable: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["remove-background"],
+        input: t.RemoveBackgroundBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove a background: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["upscale-image"],
+        input: t.UpscaleImageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Make an image bigger and sharper: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["remove-metadata"],
+        input: t.RemoveMetadataBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove hidden details: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["delete-pdf-pages"],
+        input: t.DeletePdfPagesBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Delete pages: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["reorder-pdf-pages"],
+        input: t.ReorderPdfPagesBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Reorder pages: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["rotate-pdf"],
+        input: t.RotatePdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Rotate pages: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["crop-pdf"],
+        input: t.CropPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Crop a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["protect-pdf"],
+        input: t.ProtectPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Lock a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["unlock-pdf"],
+        input: t.UnlockPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Unlock a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["clean-pdf"],
+        input: t.CleanPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Clean a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["grayscale-pdf"],
+        input: t.GrayscalePdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Make a PDF grey: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["repair-pdf"],
+        input: t.RepairPdfBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Repair a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["pdf-to-one-page"],
+        input: t.PdfToOnePageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """One long page: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["remove-pdf-watermark"],
+        input: t.RemovePdfWatermarkBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove a PDF watermark: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["extract-pdf-images"],
+        input: t.ExtractPdfImagesBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Get the pictures out of a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["crop-image"],
+        input: t.CropImageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Crop an image: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["make-thumbnail"],
+        input: t.MakeThumbnailBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Make a preview picture: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["add-watermark"],
+        input: t.AddWatermarkBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Add a watermark: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["edit-metadata"],
+        input: t.EditMetadataBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Edit details: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["compress-video"],
+        input: t.CompressVideoBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Compress a video: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["edit-video"],
+        input: t.EditVideoBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Cut, crop, resize, turn, mute or speed up a video: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["add-subtitles"],
+        input: t.AddSubtitlesBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Add subtitles: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["clean-audio"],
+        input: t.CleanAudioBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Clean up a recording: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["file-info"],
+        input: t.FileInfoBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Read a file's facts: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["capture-webpage"],
+        input: t.CaptureWebpageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Save a web page: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["transcribe"],
+        input: t.TranscribeBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Speech to text: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["make-speech"],
+        input: t.MakeSpeechBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Text to speech: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["colorize-image"],
+        input: t.ColorizeImageBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Colour an old photo: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["remove-image-watermark"],
+        input: t.RemoveImageWatermarkBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove an image watermark: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["read-bank-statement"],
+        input: t.ReadBankStatementBatchInput,
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Bank statement to a table: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal[
+            "convert",
+            "compress-pdf",
+            "compress-image",
+            "merge-pdf",
+            "split-pdf",
+            "ocr-pdf",
+            "remove-background",
+            "upscale-image",
+            "remove-metadata",
+            "delete-pdf-pages",
+            "reorder-pdf-pages",
+            "rotate-pdf",
+            "crop-pdf",
+            "protect-pdf",
+            "unlock-pdf",
+            "clean-pdf",
+            "grayscale-pdf",
+            "repair-pdf",
+            "pdf-to-one-page",
+            "remove-pdf-watermark",
+            "extract-pdf-images",
+            "crop-image",
+            "make-thumbnail",
+            "add-watermark",
+            "edit-metadata",
+            "compress-video",
+            "edit-video",
+            "add-subtitles",
+            "clean-audio",
+            "file-info",
+            "capture-webpage",
+            "transcribe",
+            "make-speech",
+            "colorize-image",
+            "remove-image-watermark",
+            "read-bank-statement",
+        ],
+        input: Mapping[str, Any],
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> InputDoesNotFitTheTool:
+        """A field is misspelt, belongs to another tool, or has the wrong type."""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: str,
+        input: Mapping[str, Any],
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """A tool that is newer than this library."""
+        ...
+
+
+class StartBatch(Protocol):
+    @overload
+    def __call__(
+        self, tool: Literal["convert"], input: t.ConvertBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Convert a file: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["compress-pdf"], input: t.CompressPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Compress a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["compress-image"], input: t.CompressImageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Compress an image: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["merge-pdf"], input: t.MergePdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Merge files into one PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["split-pdf"], input: t.SplitPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Split a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["ocr-pdf"], input: t.OcrPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Make a scan searchable: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["remove-background"], input: t.RemoveBackgroundBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Remove a background: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["upscale-image"], input: t.UpscaleImageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Make an image bigger and sharper: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["remove-metadata"], input: t.RemoveMetadataBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Remove hidden details: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["delete-pdf-pages"], input: t.DeletePdfPagesBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Delete pages: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["reorder-pdf-pages"], input: t.ReorderPdfPagesBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Reorder pages: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["rotate-pdf"], input: t.RotatePdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Rotate pages: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["crop-pdf"], input: t.CropPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Crop a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["protect-pdf"], input: t.ProtectPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Lock a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["unlock-pdf"], input: t.UnlockPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Unlock a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["clean-pdf"], input: t.CleanPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Clean a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["grayscale-pdf"], input: t.GrayscalePdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Make a PDF grey: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["repair-pdf"], input: t.RepairPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Repair a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["pdf-to-one-page"], input: t.PdfToOnePageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """One long page: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["remove-pdf-watermark"],
+        input: t.RemovePdfWatermarkBatchInput,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove a PDF watermark: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["extract-pdf-images"],
+        input: t.ExtractPdfImagesBatchInput,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Get the pictures out of a PDF: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["crop-image"], input: t.CropImageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Crop an image: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["make-thumbnail"], input: t.MakeThumbnailBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Make a preview picture: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["add-watermark"], input: t.AddWatermarkBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Add a watermark: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["edit-metadata"], input: t.EditMetadataBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Edit details: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["compress-video"], input: t.CompressVideoBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Compress a video: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["edit-video"], input: t.EditVideoBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Cut, crop, resize, turn, mute or speed up a video: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["add-subtitles"], input: t.AddSubtitlesBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Add subtitles: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["clean-audio"], input: t.CleanAudioBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Clean up a recording: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["file-info"], input: t.FileInfoBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Read a file's facts: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["capture-webpage"], input: t.CaptureWebpageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Save a web page: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["transcribe"], input: t.TranscribeBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Speech to text: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["make-speech"], input: t.MakeSpeechBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Text to speech: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self, tool: Literal["colorize-image"], input: t.ColorizeImageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Colour an old photo: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["remove-image-watermark"],
+        input: t.RemoveImageWatermarkBatchInput,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove an image watermark: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal["read-bank-statement"],
+        input: t.ReadBankStatementBatchInput,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Bank statement to a table: many at once"""
+        ...
+
+    @overload
+    def __call__(
+        self,
+        tool: Literal[
+            "convert",
+            "compress-pdf",
+            "compress-image",
+            "merge-pdf",
+            "split-pdf",
+            "ocr-pdf",
+            "remove-background",
+            "upscale-image",
+            "remove-metadata",
+            "delete-pdf-pages",
+            "reorder-pdf-pages",
+            "rotate-pdf",
+            "crop-pdf",
+            "protect-pdf",
+            "unlock-pdf",
+            "clean-pdf",
+            "grayscale-pdf",
+            "repair-pdf",
+            "pdf-to-one-page",
+            "remove-pdf-watermark",
+            "extract-pdf-images",
+            "crop-image",
+            "make-thumbnail",
+            "add-watermark",
+            "edit-metadata",
+            "compress-video",
+            "edit-video",
+            "add-subtitles",
+            "clean-audio",
+            "file-info",
+            "capture-webpage",
+            "transcribe",
+            "make-speech",
+            "colorize-image",
+            "remove-image-watermark",
+            "read-bank-statement",
+        ],
+        input: Mapping[str, Any],
+        **options: Unpack[RequestOptions],
+    ) -> InputDoesNotFitTheTool:
+        """A field is misspelt, belongs to another tool, or has the wrong type."""
+        ...
+
+    @overload
+    def __call__(self, tool: str, input: Mapping[str, Any], **options: Unpack[RequestOptions]) -> t.Batch:
+        """A tool that is newer than this library."""
+        ...
+
+
+class AsyncStartBatch(Protocol):
+    @overload
+    async def __call__(
+        self, tool: Literal["convert"], input: t.ConvertBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Convert a file: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["compress-pdf"], input: t.CompressPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Compress a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["compress-image"], input: t.CompressImageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Compress an image: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["merge-pdf"], input: t.MergePdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Merge files into one PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["split-pdf"], input: t.SplitPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Split a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["ocr-pdf"], input: t.OcrPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Make a scan searchable: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["remove-background"], input: t.RemoveBackgroundBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Remove a background: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["upscale-image"], input: t.UpscaleImageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Make an image bigger and sharper: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["remove-metadata"], input: t.RemoveMetadataBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Remove hidden details: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["delete-pdf-pages"], input: t.DeletePdfPagesBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Delete pages: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["reorder-pdf-pages"], input: t.ReorderPdfPagesBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Reorder pages: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["rotate-pdf"], input: t.RotatePdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Rotate pages: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["crop-pdf"], input: t.CropPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Crop a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["protect-pdf"], input: t.ProtectPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Lock a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["unlock-pdf"], input: t.UnlockPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Unlock a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["clean-pdf"], input: t.CleanPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Clean a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["grayscale-pdf"], input: t.GrayscalePdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Make a PDF grey: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["repair-pdf"], input: t.RepairPdfBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Repair a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["pdf-to-one-page"], input: t.PdfToOnePageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """One long page: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["remove-pdf-watermark"],
+        input: t.RemovePdfWatermarkBatchInput,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove a PDF watermark: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["extract-pdf-images"],
+        input: t.ExtractPdfImagesBatchInput,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Get the pictures out of a PDF: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["crop-image"], input: t.CropImageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Crop an image: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["make-thumbnail"], input: t.MakeThumbnailBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Make a preview picture: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["add-watermark"], input: t.AddWatermarkBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Add a watermark: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["edit-metadata"], input: t.EditMetadataBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Edit details: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["compress-video"], input: t.CompressVideoBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Compress a video: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["edit-video"], input: t.EditVideoBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Cut, crop, resize, turn, mute or speed up a video: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["add-subtitles"], input: t.AddSubtitlesBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Add subtitles: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["clean-audio"], input: t.CleanAudioBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Clean up a recording: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["file-info"], input: t.FileInfoBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Read a file's facts: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["capture-webpage"], input: t.CaptureWebpageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Save a web page: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["transcribe"], input: t.TranscribeBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Speech to text: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["make-speech"], input: t.MakeSpeechBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Text to speech: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self, tool: Literal["colorize-image"], input: t.ColorizeImageBatchInput, **options: Unpack[RequestOptions]
+    ) -> t.Batch:
+        """Colour an old photo: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["remove-image-watermark"],
+        input: t.RemoveImageWatermarkBatchInput,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Remove an image watermark: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal["read-bank-statement"],
+        input: t.ReadBankStatementBatchInput,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Bank statement to a table: many at once"""
+        ...
+
+    @overload
+    async def __call__(
+        self,
+        tool: Literal[
+            "convert",
+            "compress-pdf",
+            "compress-image",
+            "merge-pdf",
+            "split-pdf",
+            "ocr-pdf",
+            "remove-background",
+            "upscale-image",
+            "remove-metadata",
+            "delete-pdf-pages",
+            "reorder-pdf-pages",
+            "rotate-pdf",
+            "crop-pdf",
+            "protect-pdf",
+            "unlock-pdf",
+            "clean-pdf",
+            "grayscale-pdf",
+            "repair-pdf",
+            "pdf-to-one-page",
+            "remove-pdf-watermark",
+            "extract-pdf-images",
+            "crop-image",
+            "make-thumbnail",
+            "add-watermark",
+            "edit-metadata",
+            "compress-video",
+            "edit-video",
+            "add-subtitles",
+            "clean-audio",
+            "file-info",
+            "capture-webpage",
+            "transcribe",
+            "make-speech",
+            "colorize-image",
+            "remove-image-watermark",
+            "read-bank-statement",
+        ],
+        input: Mapping[str, Any],
+        **options: Unpack[RequestOptions],
+    ) -> InputDoesNotFitTheTool:
+        """A field is misspelt, belongs to another tool, or has the wrong type."""
+        ...
+
+    @overload
+    async def __call__(self, tool: str, input: Mapping[str, Any], **options: Unpack[RequestOptions]) -> t.Batch:
+        """A tool that is newer than this library."""
+        ...

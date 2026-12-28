@@ -20,6 +20,7 @@ import re
 import sys
 import uuid
 from dataclasses import dataclass, field
+from time import monotonic
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -73,6 +74,8 @@ LONGEST_PAUSE = 60.0
 """A longer pause goes to the caller: a daily limit can ask for hours."""
 PAUSES = (1.0, 4.0, 8.0, 15.0, 30.0)
 """One request gets the first two. Waiting for a job goes on through a longer break, with all of them."""
+PATIENCE = 300.0
+"""Seconds the library goes on where giving up costs more than waiting: for a job that runs, or ``Call.patient``."""
 SLOWEST_BYTES_PER_SECOND = 16_000
 """Slower than this and an upload counts as stuck. It is what the API allows: we never give up before it does."""
 
@@ -110,6 +113,9 @@ class Call:
     """The call takes a repeat key, so it can always be sent again."""
     only_refused: bool = False
     """Doing it twice would matter, so it is sent again only when the API said it did nothing."""
+    patient: Optional[Callable[[], bool]] = None
+    """For one of many that belong together. While the API says when to come back, that is no failure and counts as no
+    try. False means that the others have failed, so this one stops as well."""
     hold: float = 0
     """Seconds the API may hold the answer. They come on top of the time limit."""
 
@@ -439,6 +445,7 @@ def tries_of(
     tries = TRIES if settings.repeats(options) else 1
     always = call.takes_key or not call.only_refused
 
+    began = monotonic()
     tried = 0
     while True:
         tried += 1
@@ -463,11 +470,21 @@ def tries_of(
             # The first try deleted it, and its answer got lost.
             if status == 404 and call.method == "DELETE" and tried > 1:
                 return cast(T, None)
-            again = did_nothing(status) or (is_broken(status) and always)
+            refused = did_nothing(status)
+            wait = retry_after_seconds(answer.headers)
+            if refused and call.patient and tries > 1 and wait is not None:
+                tried = tried - 1 if monotonic() - began + wait < PATIENCE else tries
+            again = refused or (is_broken(status) and always)
             pause = pause_before(tried, answer.headers) if again and tried < tries else None
             if pause is None:
                 raise make_api_error(status, read_error(answer), answer.headers)
-        yield Sleep(cast(float, pause))
+        left = cast(float, pause)
+        while left > 0:
+            if call.patient and not call.patient():
+                raise NovitoraError("Another file could not be sent, so this one is not sent either.")
+            step = min(left, 1.0) if call.patient else left
+            yield Sleep(step)
+            left -= step
 
 
 def send_json(settings: Settings, call: Call, options: RequestOptions) -> Flow[Any]:

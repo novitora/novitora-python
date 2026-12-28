@@ -38,6 +38,17 @@ def check(client: Novitora, file: FileInput, name: str) -> None:
     client.jobs.list(status=["failed", "canceled"])
     client.run("convert", {"file": file}, idempotencyKey="x")  # pyright: ignore
     assert_type(client.fonts.add({"file": file, "licensed": True}), types.Font)
+    batch = client.batches.run("convert", {"files": [file, job], "to": "a-format-of-2028"})
+    assert_type(batch, types.Batch)
+    client.batches.start("merge-pdf", {"jobs": [{"files": [file]}, {"files": [job], "file_name": "all"}]})
+    # This tool takes several files for one job, so its batch takes `jobs`. And a misspelt field in an entry.
+    client.batches.run("merge-pdf", {"files": [file]})["id"]  # pyright: ignore
+    client.batches.run("compress-pdf", {"jobs": [{"file": file, "levl": "strong"}]})["id"]  # pyright: ignore
+    client.batches.run(name, {"files": [file], "anything": 1})["id"]
+    client.batches.wait(batch, on_update=lambda one: print(one["counts"]["succeeded"]))
+    client.download(batch)
+    for one in client.jobs.list(batch_id=batch["id"], status="failed"):
+        assert_type(one, types.Job)
 
 
 async def check_async(client: AsyncNovitora, file: FileInput) -> None:
@@ -49,6 +60,10 @@ async def check_async(client: AsyncNovitora, file: FileInput) -> None:
     assert_type(await client.wait(job), types.JobOf[types.FileInfoData])
     assert_type(await client.wait("job_1"), types.Job)
     assert_type(await client.fonts.add({"file": file, "licensed": True}), types.Font)
+    batch = await client.batches.run("convert", {"files": [file], "to": "pdf"})
+    assert_type(await client.batches.wait(batch["id"]), types.Batch)
+    async for one in client.batches.list(finished=True):
+        assert_type(one, types.Batch)
 
 
 def test_only_what_came_later_may_be_missing_at_run_time_too() -> None:

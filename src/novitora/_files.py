@@ -17,6 +17,7 @@ from typing import (
     IO,
     TYPE_CHECKING,
     Any,
+    Callable,
     Dict,
     Iterator,
     List,
@@ -28,7 +29,7 @@ from typing import (
     cast,
 )
 
-from ._errors import APIError, NovitoraError
+from ._errors import APIError, InvalidRequestError, NovitoraError
 from ._steps import All, Call, Flow, Gated, RequestOptions, Settings, plain, send, send_json, upload_key
 
 if TYPE_CHECKING:
@@ -40,6 +41,10 @@ FILE_FIELDS = ("file", "files", "subtitles")
 ONE_REQUEST = 20 * 1024 * 1024
 """Files up to this size go through the API in one request, bigger ones in parts. It never changes: a repeat with the
 same key has to be the same request, also from a newer version of this library."""
+MOST_JOBS = 1000
+"""What a batch takes. It only keeps somebody from sending thousands of files for a batch that is then refused."""
+EMPTY = "data:application/octet-stream;base64,"
+"""The bytes themselves, inside the call. An empty file cannot be sent on its own; so only its own job fails."""
 CHUNK = 256 * 1024
 ROUNDS = 5
 
@@ -202,15 +207,22 @@ def form_of(fields: List[Tuple[str, Union[str, Opened]]]) -> Dict[str, Any]:
     return {"body": Body(pieces), "headers": {"content-type": f"multipart/form-data; boundary={boundary}"}}
 
 
-def send_file(settings: Settings, file: Opened, key: str, options: RequestOptions) -> Flow[FileObject]:
+def send_file(
+    settings: Settings,
+    file: Opened,
+    key: str,
+    options: RequestOptions,
+    patient: Optional[Callable[[], bool]] = None,
+) -> Flow[FileObject]:
     """Sends a file and gives it back as the API sees it. With the same key a repeat goes on where the first stopped."""
     source, name = file
     own = cast(RequestOptions, {**options, "idempotency_key": key})
     if source.size <= ONE_REQUEST:
-        call = Call("POST", "/v1/files", takes_key=True, **form_of([("file", file)]))
+        call = Call("POST", "/v1/files", takes_key=True, patient=patient, **form_of([("file", file)]))
         return (yield Gated(send_json(settings, call, own)))
 
-    ask = Call("POST", "/v1/files/start-upload", json={"name": name, "size": source.size}, takes_key=True)
+    start = {"name": name, "size": source.size}
+    ask = Call("POST", "/v1/files/start-upload", json=start, takes_key=True, patient=patient)
     uploaded: FileObject = yield from send_json(settings, ask, own)
     # The addresses work for about an hour. On a slow line they can end before the last part went: then ask again.
     for _ in range(ROUNDS):
@@ -259,6 +271,72 @@ class Local(NamedTuple):
     holder: Any
     at: Union[int, str]
 
+    @property
+    def place(self) -> int:
+        return self.at if isinstance(self.at, int) else 0
+
+    @property
+    def spot(self) -> str:
+        """Where it stands, for an error: ``files[17]``."""
+        return f"{self.field}[{self.at}]" if isinstance(self.at, int) else self.field
+
+
+def look_at(input: Mapping[str, Any], entry: str = "") -> Tuple[Dict[str, Any], List[Local], int]:
+    """Finds the files in a tool's input: the fields, the files that have to be sent, and how many are named already.
+
+    Everything is looked at before anything is sent, so a slip fails at once and costs nothing. ``entry`` says which one
+    of a batch's ``jobs`` it is: ``jobs[3].``.
+    """
+    fields: Dict[str, Any] = {}
+    local: List[Local] = []
+    named = 0
+
+    def look(value: object, name: str, holder: Any, place: Any) -> None:
+        nonlocal named
+        holder[place] = value
+        wants_file = name in FILE_FIELDS
+        if value is None or (isinstance(value, (str, int, float)) and not (wants_file and value)):
+            return
+        one = Local(f"{entry}{name}", value, holder, place)
+        reference = reference_of(value, one.spot)
+        if reference is not None:
+            named += 1
+            holder[place] = reference
+        elif is_file(value):
+            local.append(one)
+        elif wants_file:
+            raise NovitoraError(
+                f'`{one.spot}` is no file: give a link, an id, a job, bytes, an open file, or from_path("…").'
+            )
+        # Anything else is an option that is an object, of a tool newer than this library.
+
+    for name, value in input.items():
+        if isinstance(value, (list, tuple)):
+            items = list(cast(List[object], value))
+            fields[name] = items
+            for place, one in enumerate(items):
+                look(one, name, items, place)
+        else:
+            look(value, name, fields, name)
+    return fields, local, named
+
+
+def send_all(flows: List[Flow[None]], failures: List[Exception]) -> Flow[None]:
+    """Runs them, a few at a time and in their order. The first one that fails stops the others: they look into
+    ``failures``, which is empty at first."""
+
+    def guarded(flow: Flow[None]) -> Flow[None]:
+        if failures:
+            return
+        try:
+            yield from flow
+        except Exception as error:
+            failures.append(error)
+
+    yield All([guarded(flow) for flow in flows])
+    if failures:
+        raise failures[0]
+
 
 def prepare_input(
     settings: Settings, input: Mapping[str, Any], key: str, options: RequestOptions
@@ -268,37 +346,7 @@ def prepare_input(
     Small files travel in the start itself, so deleting the job deletes them too. Bigger ones, and files that stand
     beside links or ids, are sent first and named by their id.
     """
-    # Everything is looked at before anything is sent, so a slip fails at once and costs nothing.
-    fields: Dict[str, Any] = {}
-    local: List[Local] = []
-    named = 0
-
-    def look(value: object, field: str, holder: Any, place: Any) -> None:
-        nonlocal named
-        holder[place] = value
-        wants_file = field in FILE_FIELDS
-        if value is None or (isinstance(value, (str, int, float)) and not (wants_file and value)):
-            return
-        reference = reference_of(value, field)
-        if reference is not None:
-            named += 1
-            holder[place] = reference
-        elif is_file(value):
-            local.append(Local(field, value, holder, place))
-        elif wants_file:
-            raise NovitoraError(
-                f'`{field}` is no file: give a link, an id, a job, bytes, an open file, or from_path("…").'
-            )
-        # Anything else is an option that is an object, of a tool newer than this library.
-
-    for field, value in input.items():
-        if isinstance(value, (list, tuple)):
-            items = list(cast(List[object], value))
-            fields[field] = items
-            for place, one in enumerate(items):
-                look(one, field, items, place)
-        else:
-            look(value, field, fields, field)
+    fields, local, named = look_at(input)
     if not local:
         return {"json": fields}
 
@@ -315,19 +363,66 @@ def prepare_input(
                 form.append((field, plain(value)))
         return form_of(form)
 
+    def upload(one: Local, opened: Opened) -> Flow[None]:
+        sent = yield from send_file(settings, opened, upload_key(key, one.field, one.place), options)
+        one.holder[one.at] = sent["id"]
+
+    yield from send_all([upload(one, opened) for one, opened in files], [])
+    return {"json": fields}
+
+
+def prepare_batch(
+    settings: Settings, input: Mapping[str, Any], key: str, options: RequestOptions
+) -> Flow[Dict[str, Any]]:
+    """Turns the input of a batch into the JSON that starts it. A batch takes no form, so every file of this side is
+    sent first and named by its id."""
+    fields, local, _ = look_at({name: value for name, value in input.items() if name != "jobs"})
+    jobs = input.get("jobs")
+    if isinstance(jobs, (list, tuple)):
+        fields["jobs"] = entries = []
+        for place, job in enumerate(cast(List[object], jobs)):
+            if not isinstance(job, Mapping):
+                raise NovitoraError(
+                    f'`jobs[{place}]` is not what one job takes, such as {{"file": …, "to": "pdf"}}. '
+                    "A list of files is `files`."
+                )
+            entry, files, _ = look_at(cast(Mapping[str, Any], job), f"jobs[{place}].")
+            entries.append(entry)
+            local += files
+    elif jobs is not None:
+        fields["jobs"] = jobs
+    if not local:
+        return fields
+
+    # Both are lists by now, or something that the API refuses.
+    lists = [cast(List[object], one) for one in (fields.get("files"), fields.get("jobs")) if isinstance(one, list)]
+    most = max(map(len, lists), default=0)
+    if most > MOST_JOBS:
+        raise NovitoraError(f"A batch takes {MOST_JOBS} files or jobs, and this one has {most}.")
+    # One file can stand in many places, such as a film that becomes ten sizes. It is sent once.
+    same: Dict[int, List[Local]] = {}
+    for one in local:
+        same.setdefault(id(one.value), []).append(one)
+
     failures: List[Exception] = []
 
-    def upload(one: Local, opened: Opened) -> Flow[None]:
-        if failures:
-            return
-        try:
-            place = one.at if isinstance(one.at, int) else 0
-            sent = yield from send_file(settings, opened, upload_key(key, one.field, place), options)
-            one.holder[one.at] = sent["id"]
-        except Exception as error:
-            failures.append(error)
+    def upload(places: List[Local], opened: Opened) -> Flow[None]:
+        one = places[0]
+        sent = EMPTY
+        if opened.source.size:
+            try:
+                own = upload_key(key, one.field, one.place)
+                file = yield from send_file(settings, opened, own, options, lambda: not failures)
+            except InvalidRequestError as error:
+                # Says which of a thousand files it was.
+                error.args = (f"{one.spot} ({opened.name}): {error}",)
+                error.param = one.spot
+                raise
+            sent = file["id"]
+        for place in places:
+            place.holder[place.at] = sent
 
-    yield All([upload(one, opened) for one, opened in files])
-    if failures:
-        raise failures[0]
-    return {"json": fields}
+    # All are opened before the first one is sent. That reads nothing yet, and finds the one that is not there.
+    flows = [upload(places, open_file(places[0].value, places[0].spot)) for places in same.values()]
+    yield from send_all(flows, failures)
+    return fields

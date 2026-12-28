@@ -40,6 +40,60 @@ class AsyncAccount:
         return await self._client.json(Call("GET", "/v1/account"), options)
 
 
+class AsyncBatches:
+    def __init__(self, client: AsyncRunner) -> None:
+        self._client = client
+
+    async def get(self, id: str, *, wait: Optional[int] = None, **options: Unpack[RequestOptions]) -> t.Batch:
+        """Read a batch"""
+        return await self._client.json(Call("GET", f"/v1/batches/{segment(id)}", query={"wait": wait}), options)
+
+    async def delete(self, id: str, **options: Unpack[RequestOptions]) -> None:
+        """Delete a batch, its jobs and all their files now"""
+        return await self._client.json(Call("DELETE", f"/v1/batches/{segment(id)}"), options)
+
+    async def cancel(self, id: str, **options: Unpack[RequestOptions]) -> t.Batch:
+        """Stop a batch"""
+        return await self._client.json(Call("POST", f"/v1/batches/{segment(id)}/cancel"), options)
+
+    def list(
+        self,
+        *,
+        finished: Optional[bool] = None,
+        status: Optional[Union[str, Sequence[str]]] = None,
+        tool: Optional[str] = None,
+        reference: Optional[str] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        finished_after: Optional[str] = None,
+        finished_before: Optional[str] = None,
+        limit: Optional[int] = None,
+        cursor: Optional[str] = None,
+        **options: Unpack[RequestOptions],
+    ) -> AsyncPages[t.Batch]:
+        """List batches"""
+        return AsyncPages(
+            self._client,
+            Call(
+                "GET",
+                "/v1/batches",
+                query={
+                    "finished": finished,
+                    "status": status,
+                    "tool": tool,
+                    "reference": reference,
+                    "created_after": created_after,
+                    "created_before": created_before,
+                    "finished_after": finished_after,
+                    "finished_before": finished_before,
+                    "limit": limit,
+                    "cursor": cursor,
+                },
+            ),
+            options,
+        )
+
+
 class AsyncDeliveries:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -57,6 +111,7 @@ class AsyncDeliveries:
         *,
         status: Optional[str] = None,
         job_id: Optional[str] = None,
+        batch_id: Optional[str] = None,
         webhook_id: Optional[str] = None,
         created_after: Optional[str] = None,
         limit: Optional[int] = None,
@@ -72,6 +127,7 @@ class AsyncDeliveries:
                 query={
                     "status": status,
                     "job_id": job_id,
+                    "batch_id": batch_id,
                     "webhook_id": webhook_id,
                     "created_after": created_after,
                     "limit": limit,
@@ -168,6 +224,7 @@ class AsyncJobs:
         status: Optional[Union[str, Sequence[str]]] = None,
         tool: Optional[str] = None,
         reference: Optional[str] = None,
+        batch_id: Optional[str] = None,
         pass_id: Optional[str] = None,
         created_after: Optional[str] = None,
         created_before: Optional[str] = None,
@@ -188,6 +245,7 @@ class AsyncJobs:
                     "status": status,
                     "tool": tool,
                     "reference": reference,
+                    "batch_id": batch_id,
                     "pass_id": pass_id,
                     "created_after": created_after,
                     "created_before": created_before,
@@ -279,6 +337,60 @@ class AsyncWebhooks:
         return AsyncPages(self._client, Call("GET", "/v1/webhooks", query={"limit": limit, "cursor": cursor}), options)
 
 
+class Batches:
+    def __init__(self, client: Runner) -> None:
+        self._client = client
+
+    def get(self, id: str, *, wait: Optional[int] = None, **options: Unpack[RequestOptions]) -> t.Batch:
+        """Read a batch"""
+        return self._client.json(Call("GET", f"/v1/batches/{segment(id)}", query={"wait": wait}), options)
+
+    def delete(self, id: str, **options: Unpack[RequestOptions]) -> None:
+        """Delete a batch, its jobs and all their files now"""
+        return self._client.json(Call("DELETE", f"/v1/batches/{segment(id)}"), options)
+
+    def cancel(self, id: str, **options: Unpack[RequestOptions]) -> t.Batch:
+        """Stop a batch"""
+        return self._client.json(Call("POST", f"/v1/batches/{segment(id)}/cancel"), options)
+
+    def list(
+        self,
+        *,
+        finished: Optional[bool] = None,
+        status: Optional[Union[str, Sequence[str]]] = None,
+        tool: Optional[str] = None,
+        reference: Optional[str] = None,
+        created_after: Optional[str] = None,
+        created_before: Optional[str] = None,
+        finished_after: Optional[str] = None,
+        finished_before: Optional[str] = None,
+        limit: Optional[int] = None,
+        cursor: Optional[str] = None,
+        **options: Unpack[RequestOptions],
+    ) -> Pages[t.Batch]:
+        """List batches"""
+        return Pages(
+            self._client,
+            Call(
+                "GET",
+                "/v1/batches",
+                query={
+                    "finished": finished,
+                    "status": status,
+                    "tool": tool,
+                    "reference": reference,
+                    "created_after": created_after,
+                    "created_before": created_before,
+                    "finished_after": finished_after,
+                    "finished_before": finished_before,
+                    "limit": limit,
+                    "cursor": cursor,
+                },
+            ),
+            options,
+        )
+
+
 class Deliveries:
     def __init__(self, client: Runner) -> None:
         self._client = client
@@ -296,6 +408,7 @@ class Deliveries:
         *,
         status: Optional[str] = None,
         job_id: Optional[str] = None,
+        batch_id: Optional[str] = None,
         webhook_id: Optional[str] = None,
         created_after: Optional[str] = None,
         limit: Optional[int] = None,
@@ -311,6 +424,7 @@ class Deliveries:
                 query={
                     "status": status,
                     "job_id": job_id,
+                    "batch_id": batch_id,
                     "webhook_id": webhook_id,
                     "created_after": created_after,
                     "limit": limit,
@@ -407,6 +521,7 @@ class Jobs:
         status: Optional[Union[str, Sequence[str]]] = None,
         tool: Optional[str] = None,
         reference: Optional[str] = None,
+        batch_id: Optional[str] = None,
         pass_id: Optional[str] = None,
         created_after: Optional[str] = None,
         created_before: Optional[str] = None,
@@ -427,6 +542,7 @@ class Jobs:
                     "status": status,
                     "tool": tool,
                     "reference": reference,
+                    "batch_id": batch_id,
                     "pass_id": pass_id,
                     "created_after": created_after,
                     "created_before": created_before,

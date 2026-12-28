@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 PROGRESS = 64 * 1024
 """After this many bytes from one connection its break is a new one, with three tries of its own."""
 DownloadSource = Union[str, Mapping[str, object]]
-"""A job or a file, as the API gave it, or its id."""
+"""A job, a batch or a file, as the API gave it, or its id."""
 
 Bytes = bytes  # the results have a method with that name
 
@@ -75,11 +75,16 @@ def place_of(
     settings: Settings, source: DownloadSource, options: RequestOptions
 ) -> Flow[Tuple[Call, Optional[Mapping[str, Any]]]]:
     """Where the bytes are: the link, or the API itself when there is none. And what the API knows of the file, when it
-    is a single one: a ZIP is packed when it is asked for, so nobody knows its size before."""
+    is a single one: nobody knows the name and the size of a ZIP before it comes."""
     thing: Any = source
     if isinstance(source, str):
-        kind = "jobs" if source.startswith("job_") else "files"
+        kind = {"job": "jobs", "batch": "batches"}.get(source.partition("_")[0], "files")
         thing = yield from send_json(settings, Call("GET", f"/v1/{kind}/{segment(source)}"), options)
+    if "counts" in thing:
+        # Without a link the API says why: the batch has not ended, or it has no ZIP.
+        if thing["download_url"]:
+            return Call("GET", thing["download_url"], auth=False), None
+        return Call("GET", f"/v1/batches/{segment(thing['id'])}/content"), None
     if "outputs" not in thing:
         if thing.get("url"):
             return Call("GET", thing["url"], auth=False), thing
@@ -227,7 +232,7 @@ class _Facts:
         name = reading.file.get("name") if reading.file else None
         self.content_type: Optional[str] = headers.get("content-type")
         self.is_zip: bool = reading.file is None and (self.content_type or "").lower().startswith("application/zip")
-        """True when a job has several files, and this is a ZIP with all of them."""
+        """True for a ZIP with all files of a job that has several, or with all results of a batch."""
         self.name: str = safe_name(
             name or name_in(headers.get("content-disposition", "")), "result.zip" if self.is_zip else "result"
         )
@@ -301,8 +306,8 @@ def places(name: str, path: Union[str, os.PathLike[str]]) -> Tuple[Path, Path]:
 def _make_ready(target: Path, result: _Facts) -> None:
     if result.is_zip and target.suffix.lower() != ".zip":
         raise NovitoraError(
-            "The result is several files, so it comes as a ZIP. End the path with .zip, or take the files of "
-            "`jobs.outputs(id)` one by one."
+            "The result is several files, so it comes as a ZIP. End the path with .zip, or take the files one by one: "
+            "`jobs.outputs(id)` has those of a job, and `jobs.list(batch_id=…)` the jobs of a batch."
         )
     # As root, the result would take the place of a device, such as /dev/null. A link to a file is replaced, never
     # followed: in a folder that others can write to, it could lead to any file of this user.

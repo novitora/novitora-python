@@ -28,57 +28,57 @@ class ErrorDetail(TypedDict):
     """What went wrong. The same object in an HTTP error, in a failed job and in a failed delivery."""
 
     code: str
-    """For programs. A code never changes its meaning; new ones can appear. Why a job can fail: -
-    `unsupported_conversion`: We cannot turn this format into that one. (retryable: no) - `unsupported_file`: This
-    tool does not take this kind of file, `from_format` names another kind than it is, or it is locked in a way we
-    cannot open (Word, Excel and PowerPoint files, archives, books from a shop). (retryable: no) -
-    `option_not_supported`: The option does not apply to this kind of file. (retryable: no) - `file_unreachable`:
-    The link did not answer or answered with an error, it says the file is not ready yet (202), it sent us on more
-    than five times, or it leads to an address that is not public. (retryable: yes after a timeout, a connection
-    that broke off, 202, 408, 429 or 5xx; otherwise no) - `file_access_denied`: The link wants a sign-in (it
-    answered 401 or 403): send the file, or use `POST /v1/files/import` with headers. For `capture-webpage`: the
-    page answered 401 or 403, or the site's `robots.txt` forbids programs to open it. (retryable: no) -
-    `file_is_web_page`: The link opened a web page (often a sign-in or a share page), not a file. Send a link that
-    downloads the file itself, or upload it. A page you really want: `from_format` = `html` in `convert`, a `name`
-    that ends in `.html` in an import, or `capture-webpage`. (retryable: no) - `upload_limit_reached`: As much came
-    in today as one day allows, and we had not fetched this link yet. Start it again after midnight UTC. (retryable:
-    yes) - `file_not_found`: The file was deleted, or its time ran out, before the job ended. (retryable: no) -
-    `file_too_large`: Bigger than your account or this tool allows, in bytes or in pixels, or the files of one job
-    have more than 1 GB together. (retryable: no) - `file_empty`: The file has no content. (retryable: no) -
-    `file_damaged`: The file is broken and cannot be read. (retryable: no) - `content_refused`: We cannot work on
-    this content: the law, safety or our rules forbid it. (retryable: no) - `password_required`: The file is locked.
-    Send `password`. (retryable: no) - `password_wrong`: The password does not open the file. (retryable: no) -
-    `too_many_pages`: More pages than this tool takes. (retryable: no) - `no_such_page`: The file has none of the
-    pages you asked for. (retryable: no) - `outside_file`: The part you asked for lies wholly outside the file: a
-    crop beside the picture, or a start after the end of the recording. (retryable: no) - `nothing_found`: The file
-    holds nothing for this tool to work on: no text, no pictures, no sound, no subject, no watermark. The message
-    says what was missing. (retryable: no) - `cannot_make_result`: The file is fine, but this result cannot be made
-    from it: a surface that is not closed, more rows than the format holds, letters that would be lost, a signature
-    that would break, no page left. The message says why. (retryable: no) - `result_too_large`: It would make more
-    than 5,000 files, one file over 2 GB, or more than 10 GB together. For a team that has never bought credits:
-    more than 500 files, or 1 GB together. With a test key: more than 100 files, or 100 MB. (retryable: no) -
-    `too_many_files`: The other job made more files than this tool takes. (retryable: no) - `no_input_files`: The
-    other job made no files. When it only read one, as `file-info` does, that file's id is in its `inputs`.
-    (retryable: no) - `input_job_failed`: The job this one waited for failed, was canceled or was deleted.
-    (retryable: no) - `cannot_fit_size`: The result cannot be made as small as `max_bytes`. (retryable: no) -
-    `max_credits_reached`: The job would cost more than `max_credits`. (retryable: no) - `insufficient_credits`: The
-    credits ran out, or the payment they came from was paid back. The youngest jobs stop first, so that older ones
-    can end. (retryable: no) - `spending_cap_reached`: The spending limit of the key, person or app, for the day or
-    for the month, was used up, or somebody lowered it below what its jobs had reserved. The youngest jobs stop
-    first. (retryable: no) - `pass_used_up`: The pass's credits ran out. Its youngest jobs stop first. (retryable:
-    no) - `waited_too_long`: It waited 3 days without starting, or 1 hour while we had its tool switched off. (For a
-    job that takes the results of others, the 3 days begin when the last of them ends.) (retryable: yes) -
-    `no_longer_offered`: We had to take this tool away while the job waited. The message says why, and what to use
-    instead. (retryable: no) - `access_ended`: While it was waiting, the key that started it was switched off or
-    changed at once, its app was disconnected, its person left or may no longer make keys, or we stopped the team or
-    the app. Jobs that already run end normally. With access again the same request, with the same
-    `Idempotency-Key`, starts a new job. (retryable: yes) - `time_limit_reached`: It needed more time
-    (`max_run_seconds` of the tool) or memory than one job may have, or we saw at once that it would. (retryable:
-    no) - `job_canceled`: Somebody canceled it. (retryable: no) - `internal_error`: Our fault. (retryable: yes) Why
-    a file can fail: `file_unreachable`, `file_access_denied`, `file_is_web_page`, `file_too_large`, `file_empty`,
-    `upload_limit_reached`, `test_file_required` (a test key sent something that is none of our samples),
-    `access_ended` (we stopped the app that sent the link), `internal_error` (our fault, so send it again). Why a
-    result does not get to your own storage: `JobDelivery` has the list."""
+    """For programs. New codes can appear. Why a job can fail: - `unsupported_conversion`: We cannot turn this format
+    into that one. (retryable: no) - `unsupported_file`: This tool does not take this kind of file, `from_format`
+    names another kind than it is, or it is locked in a way we cannot open (Word, Excel and PowerPoint files,
+    archives, books from a shop). (retryable: no) - `option_not_supported`: The option does not apply to this kind
+    of file. (retryable: no) - `file_unreachable`: The link did not answer or answered with an error, it says the
+    file is not ready yet (202), it sent us on more than five times, or it leads to an address that is not public.
+    (retryable: yes after a timeout, a connection that broke off, 202, 408, 429 or 5xx; otherwise no) -
+    `file_access_denied`: The link wants a sign-in (it answered 401 or 403): send the file, or use `POST
+    /v1/files/import` with headers. For `capture-webpage`: the page answered 401 or 403, or the site's `robots.txt`
+    forbids programs to open it. (retryable: no) - `file_is_web_page`: The link opened a web page (often a sign-in
+    or a share page), not a file. Send a link that downloads the file itself, or upload it. A page you really want:
+    `from_format` = `html` in `convert`, a `name` that ends in `.html` in an import, or `capture-webpage`.
+    (retryable: no) - `upload_limit_reached`: As much came in today as one day allows, and we had not fetched this
+    link yet. Start it again after midnight UTC. (retryable: yes) - `file_not_found`: The file was deleted, or its
+    time ran out, before the job ended. (retryable: no) - `file_too_large`: Bigger than your account or this tool
+    allows, in bytes or in pixels, or the files of one job have more than 1 GB together. (retryable: no) -
+    `file_empty`: The file has no content. (retryable: no) - `file_damaged`: The file is broken and cannot be read.
+    (retryable: no) - `content_refused`: We cannot work on this content: the law, safety or our rules forbid it.
+    (retryable: no) - `password_required`: The file is locked. Send `password`. (retryable: no) - `password_wrong`:
+    The password does not open the file. (retryable: no) - `too_many_pages`: More pages than this tool takes.
+    (retryable: no) - `no_such_page`: The file has none of the pages you asked for. (retryable: no) -
+    `outside_file`: The part you asked for lies wholly outside the file: a crop beside the picture, or a start after
+    the end of the recording. (retryable: no) - `nothing_found`: The file holds nothing for this tool to work on: no
+    text, no pictures, no sound, no subject, no watermark. The message says what was missing. (retryable: no) -
+    `cannot_make_result`: The file is fine, but this result cannot be made from it: a surface that is not closed,
+    more rows than the format holds, letters that would be lost, a signature that would break, no page left. The
+    message says why. (retryable: no) - `result_too_large`: It would make more than 5,000 files, one file over 2 GB,
+    or more than 10 GB together. For a team that has never bought credits: more than 500 files, or 1 GB together.
+    With a test key: more than 100 files, or 100 MB. (retryable: no) - `too_many_files`: The other job made more
+    files than this tool takes. (retryable: no) - `no_input_files`: The other job made no files. When it only read
+    one, as `file-info` does, that file's id is in its `inputs`. (retryable: no) - `input_job_failed`: The job this
+    one waited for failed, was canceled or was deleted. (retryable: no) - `cannot_fit_size`: The result cannot be
+    made as small as `max_bytes`. (retryable: no) - `max_credits_reached`: The job would cost more than
+    `max_credits`. (retryable: no) - `insufficient_credits`: The credits ran out, or the payment they came from was
+    paid back. The youngest jobs stop first, so that older ones can end. (retryable: no) - `spending_cap_reached`:
+    The spending limit of the key, person or app, for the day or for the month, was used up, or somebody lowered it
+    below what its jobs had reserved. The youngest jobs stop first. (retryable: no) - `pass_used_up`: The pass's
+    credits ran out. Its youngest jobs stop first. (retryable: no) - `waited_too_long`: It waited 3 days without
+    starting, or 1 hour while we had its tool switched off. (For a job that takes the results of others, the 3 days
+    begin when the last of them ends.) (retryable: yes) - `no_longer_offered`: We had to take this tool away while
+    the job waited. The message says why, and what to use instead. (retryable: no) - `access_ended`: While it was
+    waiting, the key that started it was switched off or changed at once, its app was disconnected, its person left
+    or may no longer make keys, or we stopped the team or the app. Jobs that already run end normally. With access
+    again the same request, with the same `Idempotency-Key`, starts a new job. (retryable: yes) -
+    `time_limit_reached`: It needed more time (`max_run_seconds` of the tool) or memory than one job may have, or we
+    saw at once that it would. (retryable: no) - `job_canceled`: Somebody canceled it. (retryable: no) -
+    `internal_error`: Our fault. (retryable: yes) Why a file can fail: `file_unreachable`, `file_access_denied`,
+    `file_is_web_page`, `file_too_large`, `file_empty`, `upload_limit_reached`, `test_file_required` (a test key
+    sent something that is none of our samples), `access_ended` (we stopped the app that sent the link),
+    `internal_error` (our fault, so send it again). Why a result does not get to your own storage: `JobDelivery` has
+    the list."""
 
     message: str
     """For people: what happened and what to do. The words can change."""
@@ -438,9 +438,9 @@ class ToolSummary(TypedDict):
     it is the longest of all; `GET /v1/tools/convert` with `from_format` and `to` says it for the two."""
 
     stage: str
-    """`stable`: the full promise, 12 months' notice before anything stops (until 30 June 2027 we may still correct a
-    mistake with 30 days' notice). `preview`: new, and it may still change 30 days after we say so. `ending`: it
-    stops at `ends_at`."""
+    """`stable`: made to build on. You hear 12 months before it stops or changes in a way that can break your program
+    (until 30 June 2027 we may still correct a mistake with 30 days' notice). `preview`: new, and it may still
+    change 30 days after we say so. `ending`: it stops at `ends_at`."""
 
     ends_at: Optional[str]
     """When it stops working. Null: no end is planned."""
@@ -509,9 +509,9 @@ class Tool(TypedDict):
     it is the longest of all; `GET /v1/tools/convert` with `from_format` and `to` says it for the two."""
 
     stage: str
-    """`stable`: the full promise, 12 months' notice before anything stops (until 30 June 2027 we may still correct a
-    mistake with 30 days' notice). `preview`: new, and it may still change 30 days after we say so. `ending`: it
-    stops at `ends_at`."""
+    """`stable`: made to build on. You hear 12 months before it stops or changes in a way that can break your program
+    (until 30 June 2027 we may still correct a mistake with 30 days' notice). `preview`: new, and it may still
+    change 30 days after we say so. `ending`: it stops at `ends_at`."""
 
     ends_at: Optional[str]
     """When it stops working. Null: no end is planned."""

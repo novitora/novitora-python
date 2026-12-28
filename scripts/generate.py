@@ -12,7 +12,7 @@ Usage:
 
     types.py       the shapes of everything the API takes and answers, as TypedDicts. Loaded only when somebody uses it
     _resources.py  one method for each call in names.json, for both clients
-    _tools.py      what run() and start() take for each tool, for editors and type checkers only
+    _tools.py      what run() and start() take for each tool, alone and in a batch, for editors and type checkers only
 
 Nothing there is edited by hand. A call that is missing in names.json stops the generator, so a new call never gets a
 public name by accident. names.json is the same file in every language; Python writes the names in snake_case.
@@ -38,6 +38,8 @@ OUT = ROOT / "src" / "novitora"
 NOTICE = json.loads((ROOT / "notices" / "ownership-notice.json").read_text(encoding="utf-8"))["notice"]
 SPEC_URL = os.environ.get("NOVITORA_SPEC_URL", "https://api.novitora.com/v1/openapi.json")
 TOOL = re.compile(r"^/v1/tools/([a-z0-9-]+)$")
+BATCH = re.compile(r"^/v1/batches/([a-z0-9-]+)$")
+"""Starts one tool on many files."""
 
 
 def fail(message: str) -> NoReturn:
@@ -152,12 +154,17 @@ def calls_of(spec: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def tool_of(call: dict[str, Any], address: re.Pattern[str]) -> str | None:
+    found = address.match(call["path"]) if call["method"] == "POST" else None
+    return found[1] if found else None
+
+
 def body_of(call: dict[str, Any]) -> str | None:
     return ref_of(call.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema"))
 
 
 def render_resources(spec: dict[str, Any], calls: list[dict[str, Any]], names: dict[str, Any]) -> str:
-    others = [call for call in calls if not (call["method"] == "POST" and TOOL.match(call["path"]))]
+    others = [call for call in calls if not (tool_of(call, TOOL) or tool_of(call, BATCH))]
     known = {call["id"] for call in others}
     for call in others:
         if call["id"] not in names["calls"]:
@@ -241,8 +248,10 @@ def render_resources(spec: dict[str, Any], calls: list[dict[str, Any]], names: d
 
 
 def render_tools(calls: list[dict[str, Any]]) -> str:
-    tools = [(found[1], call) for call in calls if call["method"] == "POST" and (found := TOOL.match(call["path"]))]
-    known = ", ".join(json.dumps(tool) for tool, _ in tools)
+    tools = [(tool, call) for call in calls if (tool := tool_of(call, TOOL))]
+    batches = [(tool, call) for call in calls if (tool := tool_of(call, BATCH))]
+    if unknown := {tool for tool, _ in batches} - {tool for tool, _ in tools}:
+        fail(f"there are batches of tools that the document does not have: {', '.join(sorted(unknown))}")
     out = [
         "# pyright: reportOverlappingOverload=false\n",
         '"""What run() and start() take for each tool. Only type checkers and editors read this file."""\n\n',
@@ -252,20 +261,24 @@ def render_tools(calls: list[dict[str, Any]]) -> str:
         "if sys.version_info >= (3, 11):\n    from typing import Unpack\nelse:\n    from typing_extensions import Unpack\n",
         '\n\nclass InputDoesNotFitTheTool:\n    """What a type checker sees when a field is misspelt: nothing can be done with it."""\n',
     ]
-    for name, asynchronous, waits in (
-        ("Run", False, True),
-        ("AsyncRun", True, True),
-        ("Start", False, False),
-        ("AsyncStart", True, False),
+    for name, of, usual, asynchronous, waits in (
+        ("Run", tools, "Job", False, True),
+        ("AsyncRun", tools, "Job", True, True),
+        ("Start", tools, "Job", False, False),
+        ("AsyncStart", tools, "Job", True, False),
+        ("RunBatch", batches, "Batch", False, True),
+        ("AsyncRunBatch", batches, "Batch", True, True),
+        ("StartBatch", batches, "Batch", False, False),
+        ("AsyncStartBatch", batches, "Batch", True, False),
     ):
         out.append(f"\n\nclass {name}(Protocol):\n")
-        wait = (
-            "max_wait: Optional[float] = None, on_update: Optional[Callable[[t.Job], object]] = None, " if waits else ""
-        )
+        known = ", ".join(json.dumps(tool) for tool, _ in of)
+        update = f"on_update: Optional[Callable[[t.{usual}], object]] = None, "
+        wait = f"max_wait: Optional[float] = None, {update}" if waits else ""
         define = "async def" if asynchronous else "def"
         star = "*, " if waits else ""
-        for tool, call in tools:
-            result = f"t.JobOf[t.{call['x-data-schema']}]" if "x-data-schema" in call else "t.Job"
+        for tool, call in of:
+            result = f"t.JobOf[t.{call['x-data-schema']}]" if "x-data-schema" in call else f"t.{usual}"
             out.append(
                 f'    @overload\n    {define} __call__(self, tool: Literal["{tool}"], input: t.{body_of(call)}, {star}{wait}'
                 f"**options: Unpack[RequestOptions]) -> {result}:\n{doc(call.get('summary'), '        ')}        ...\n\n"
@@ -278,7 +291,7 @@ def render_tools(calls: list[dict[str, Any]]) -> str:
         )
         out.append(
             f"    @overload\n    {define} __call__(self, tool: str, input: Mapping[str, Any], {star}{wait}"
-            f'**options: Unpack[RequestOptions]) -> t.Job:\n        """A tool that is newer than this library."""\n        ...\n'
+            f'**options: Unpack[RequestOptions]) -> t.{usual}:\n        """A tool that is newer than this library."""\n        ...\n'
         )
     return "".join(out)
 

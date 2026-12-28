@@ -7,7 +7,7 @@ import math
 import ssl
 import sys
 from time import monotonic
-from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Tuple, TypeVar, Union, cast, overload
+from typing import TYPE_CHECKING, Any, Callable, Literal, Mapping, Optional, Tuple, TypeVar, Union, cast, overload
 
 from ._download import AsyncDownload, Download, DownloadSource, open_download
 from ._errors import (
@@ -18,10 +18,11 @@ from ._errors import (
     NovitoraError,
     retry_after_seconds,
 )
-from ._files import LocalFile, is_file, open_file, prepare_input, send_file
+from ._files import LocalFile, is_file, open_file, prepare_batch, prepare_input, send_file
 from ._resources import (
     Account,
     AsyncAccount,
+    AsyncBatches,
     AsyncDeliveries,
     AsyncFiles,
     AsyncFonts,
@@ -30,6 +31,7 @@ from ._resources import (
     AsyncPasses,
     AsyncTools,
     AsyncWebhooks,
+    Batches,
     Deliveries,
     Files,
     Fonts,
@@ -41,6 +43,7 @@ from ._resources import (
 )
 from ._runners import AsyncRunner, Runner
 from ._steps import (
+    PATIENCE,
     Answer,
     ApiKey,
     Call,
@@ -66,7 +69,16 @@ else:
 
 if TYPE_CHECKING:
     from . import types as t
-    from ._tools import AsyncRun, AsyncStart, Run, Start
+    from ._tools import (
+        AsyncRun,
+        AsyncRunBatch,
+        AsyncStart,
+        AsyncStartBatch,
+        Run,
+        RunBatch,
+        Start,
+        StartBatch,
+    )
 
 D = TypeVar("D")
 Update = Optional[Callable[[Any], object]]
@@ -75,13 +87,12 @@ HOLD = 25
 """Seconds the API holds an answer. Many proxies hang up after 30."""
 GRACE = 10
 """A waiting read may take this many seconds longer than it was asked to wait."""
-PATIENCE = 300
-"""The job goes on while the connection is gone, so waiting does too: this long, or as long as ``max_wait`` says."""
-ENDED = ("succeeded", "failed", "canceled")
+ENDED = ("succeeded", "failed", "canceled", "finished")
+"""The first three are the ends of a job, the last two those of a batch."""
 
 
 def has_ended(job: Mapping[str, Any]) -> bool:
-    """True when the job has ended. A state that you do not know means: not yet."""
+    """True when the job or the batch has ended. A state that you do not know means: not yet."""
     return job["status"] in ENDED
 
 
@@ -105,7 +116,7 @@ def run_flow(
     job = yield from start_flow(settings, tool, input, options, until)
     if on_update:
         on_update(job)
-    return (yield from wait_flow(settings, job, until, on_update, options))
+    return (yield from wait_job_flow(settings, job, until, on_update, options))
 
 
 def start_flow(
@@ -127,11 +138,56 @@ def start_flow(
     return (yield from keyed(key, work()))
 
 
-def wait_flow(
+def wait_job_flow(
     settings: Settings, job: Union[Mapping[str, Any], str], until: float, on_update: Update, options: RequestOptions
 ) -> Flow[Any]:
-    known: Optional[t.Job] = None if isinstance(job, str) else cast("t.Job", job)
-    path = f"/v1/jobs/{segment(job if isinstance(job, str) else job['id'])}"
+    known = yield from wait_flow(settings, "job", job, until, on_update, options)
+    if has_ended(known) and known["status"] != "succeeded":
+        raise JobFailedError(known)
+    return known
+
+
+def run_batch_flow(
+    settings: Settings,
+    tool: str,
+    input: Mapping[str, Any],
+    max_wait: Optional[float],
+    on_update: Update,
+    options: RequestOptions,
+) -> Flow[Any]:
+    until = deadline(max_wait)
+    batch = yield from start_batch_flow(settings, tool, input, options)
+    if on_update:
+        on_update(batch)
+    return (yield from wait_flow(settings, "batch", batch, until, on_update, options))
+
+
+def start_batch_flow(settings: Settings, tool: str, input: Mapping[str, Any], options: RequestOptions) -> Flow[t.Batch]:
+    given = checked(options)
+    if not isinstance(cast(object, input), Mapping):
+        raise NovitoraError("The second value is a dict with `files` and the tool's options, or with `jobs`.")
+    path = f"/v1/batches/{segment(tool)}"
+    key = given.get("idempotency_key") or new_repeat_key()
+
+    def work() -> Flow[t.Batch]:
+        fields = yield from prepare_batch(settings, input, key, given)
+        call = Call("POST", path, json=fields, takes_key=True, patient=lambda: True)
+        return (yield from send_json(settings, call, {**given, "idempotency_key": key}))
+
+    return (yield from keyed(key, work()))
+
+
+def wait_flow(
+    settings: Settings,
+    kind: Literal["job", "batch"],
+    thing: Union[Mapping[str, Any], str],
+    until: float,
+    on_update: Update,
+    options: RequestOptions,
+) -> Flow[Any]:
+    """Waits until it has ended, or until the caller's time is over, and gives it as it is then."""
+    known: Optional[Mapping[str, Any]] = None if isinstance(thing, str) else thing
+    path = f"/v1/{'jobs' if kind == 'job' else 'batches'}/{segment(thing if isinstance(thing, str) else thing['id'])}"
     own = checked(options)
     heard = monotonic()
     failed = 0
@@ -153,7 +209,7 @@ def wait_flow(
                 "timeout": max(limit, GRACE) if known is None else limit,
             }
             try:
-                known, pause = yield from send(settings, call, once, read_job)
+                known, pause = yield from send(settings, call, once, read_thing)
             except (APIError, APIConnectionError) as error:
                 # The time that ran out is the caller's, so this is no break: also not where a break is an error.
                 if known is not None and limit == left and isinstance(error, APITimeoutError):
@@ -183,15 +239,14 @@ def wait_flow(
                 pause = max(pause, 1 - (monotonic() - asked), 0)
             yield Sleep(min(pause, max(0, until - monotonic())))
     except NovitoraError as error:
-        if error.job is None:
-            error.job = known
+        # So that whoever catches it can wait on.
+        if getattr(error, kind) is None:
+            setattr(error, kind, known)
         raise
-    if known["status"] != "succeeded":
-        raise JobFailedError(known)
     return known
 
 
-def read_job(answer: Answer) -> Tuple[t.Job, float]:
+def read_thing(answer: Answer) -> Tuple[Mapping[str, Any], float]:
     return read_object(answer), retry_after_seconds(answer.headers) or 0
 
 
@@ -227,6 +282,80 @@ def any_call(method: str, path: str, query: Optional[Mapping[str, Any]], json: A
         takes_key=options.get("idempotency_key") is not None,
         only_refused=method.upper() not in ("GET", "PUT", "DELETE"),
     )
+
+
+class BatchesWithRun(Batches):
+    """The calls for batches, and those that start one and wait for it."""
+
+    if TYPE_CHECKING:
+        run: RunBatch
+        start: StartBatch
+    else:
+
+        def run(self, tool, input, *, max_wait=None, on_update=None, **options):
+            """Runs a tool on up to 1,000 files and waits until all of them are done, however long that takes. ``files``
+            takes what ``file`` takes in ``run()``; those on this machine are sent first, a few at a time.
+
+            A file that fails is no error: ``counts`` and ``failures`` of the batch say how it went, also when it was
+            canceled. An exception means that the batch could not start, or that nobody can tell. With ``max_wait``
+            (seconds) you get the unfinished batch when that time is over, so look at its ``status``. ``on_update`` is
+            called with the batch each time it was read.
+            """
+            return self._client.run(run_batch_flow(self._client.settings, tool, input, max_wait, on_update, options))
+
+        def start(self, tool, input, **options):
+            """Starts a batch and gives it at once, when its files are sent. ``wait(batch)`` waits for it later."""
+            return self._client.run(start_batch_flow(self._client.settings, tool, input, options))
+
+    def wait(
+        self,
+        batch: Union[t.Batch, str],
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Waits for a batch, given as it is or by its id, also from another program. The same rules as ``run()``."""
+        until = deadline(max_wait)
+        return self._client.run(wait_flow(self._client.settings, "batch", batch, until, on_update, options))
+
+
+class AsyncBatchesWithRun(AsyncBatches):
+    """The calls for batches, and those that start one and wait for it."""
+
+    if TYPE_CHECKING:
+        run: AsyncRunBatch
+        start: AsyncStartBatch
+    else:
+
+        async def run(self, tool, input, *, max_wait=None, on_update=None, **options):
+            """Runs a tool on up to 1,000 files and waits until all of them are done, however long that takes. ``files``
+            takes what ``file`` takes in ``run()``; those on this machine are sent first, a few at a time.
+
+            A file that fails is no error: ``counts`` and ``failures`` of the batch say how it went, also when it was
+            canceled. An exception means that the batch could not start, or that nobody can tell. With ``max_wait``
+            (seconds) you get the unfinished batch when that time is over, so look at its ``status``. ``on_update`` is
+            called with the batch each time it was read.
+            """
+            return await self._client.run(
+                run_batch_flow(self._client.settings, tool, input, max_wait, on_update, options)
+            )
+
+        async def start(self, tool, input, **options):
+            """Starts a batch and gives it at once, when its files are sent. ``wait(batch)`` waits for it later."""
+            return await self._client.run(start_batch_flow(self._client.settings, tool, input, options))
+
+    async def wait(
+        self,
+        batch: Union[t.Batch, str],
+        *,
+        max_wait: Optional[float] = None,
+        on_update: Optional[Callable[[t.Batch], object]] = None,
+        **options: Unpack[RequestOptions],
+    ) -> t.Batch:
+        """Waits for a batch, given as it is or by its id, also from another program. The same rules as ``run()``."""
+        until = deadline(max_wait)
+        return await self._client.run(wait_flow(self._client.settings, "batch", batch, until, on_update, options))
 
 
 class FilesWithUpload(Files):
@@ -305,6 +434,7 @@ class Novitora:
         client = Runner(self._settings, proxy, ssl_context)
         self._client = client
         self.account = Account(client)
+        self.batches = BatchesWithRun(client)
         self.deliveries = Deliveries(client)
         self.files = FilesWithUpload(client)
         self.fonts = FontsWithAdd(client)
@@ -369,10 +499,10 @@ class Novitora:
     ) -> t.JobOf[D]: ...
     def wait(self, job: Any, *, max_wait: Any = None, on_update: Any = None, **options: Unpack[RequestOptions]) -> Any:
         """Waits for a job, given as it is or by its id. The same rules as ``run()``."""
-        return self._client.run(wait_flow(self._settings, job, deadline(max_wait), on_update, options))
+        return self._client.run(wait_job_flow(self._settings, job, deadline(max_wait), on_update, options))
 
     def download(self, source: DownloadSource, **options: Unpack[RequestOptions]) -> Download:
-        """Fetches a result: of a job (a ZIP when it made several files) or one file of it.
+        """Fetches a result: of a job (a ZIP when it made several files), of a batch (a ZIP) or one file.
 
         It uses the link, or the API itself when there is none, and goes on where it stopped when the connection breaks.
         """
@@ -429,6 +559,7 @@ class AsyncNovitora:
         client = AsyncRunner(self._settings, proxy, ssl_context)
         self._client = client
         self.account = AsyncAccount(client)
+        self.batches = AsyncBatchesWithRun(client)
         self.deliveries = AsyncDeliveries(client)
         self.files = AsyncFilesWithUpload(client)
         self.fonts = AsyncFontsWithAdd(client)
@@ -495,10 +626,10 @@ class AsyncNovitora:
         self, job: Any, *, max_wait: Any = None, on_update: Any = None, **options: Unpack[RequestOptions]
     ) -> Any:
         """Waits for a job, given as it is or by its id. The same rules as ``run()``."""
-        return await self._client.run(wait_flow(self._settings, job, deadline(max_wait), on_update, options))
+        return await self._client.run(wait_job_flow(self._settings, job, deadline(max_wait), on_update, options))
 
     async def download(self, source: DownloadSource, **options: Unpack[RequestOptions]) -> AsyncDownload:
-        """Fetches a result: of a job (a ZIP when it made several files) or one file of it.
+        """Fetches a result: of a job (a ZIP when it made several files), of a batch (a ZIP) or one file.
 
         It uses the link, or the API itself when there is none, and goes on where it stopped when the connection breaks.
         """

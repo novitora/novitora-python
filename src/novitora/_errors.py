@@ -9,7 +9,7 @@ import time
 from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple, Type, cast
 
 if TYPE_CHECKING:
-    from .types import Job
+    from .types import Batch, Job
 
 
 class NovitoraError(Exception):
@@ -17,6 +17,8 @@ class NovitoraError(Exception):
 
     job: Optional[Job] = None
     """The job this error is about, when one had already started. It goes on without you: ``wait(job)`` picks it up."""
+    batch: Optional[Batch] = None
+    """The same for a batch: ``batches.wait(batch)`` picks it up."""
     idempotency_key: Optional[str] = None
     """The repeat key of the call that failed, yours or the one the library made. Nobody can tell whether a lost answer
     stood for a job: make the same call again with this ``idempotency_key``, and it is done and paid once."""

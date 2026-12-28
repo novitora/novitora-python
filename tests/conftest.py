@@ -179,3 +179,9 @@ def failure(code: str, retryable: bool = False) -> Dict[str, Any]:
 def job(status: str, **more: Any) -> Dict[str, Any]:
     empty: Dict[str, Any] = {"outputs": [], "output_count": 0, "download_url": None, "data": None, "error": None}
     return {"id": "job_1", "tool": "convert", "status": status, **empty, **more}
+
+
+def batch(status: str, **more: Any) -> Dict[str, Any]:
+    counts = {"total": 1, "queued": 0, "running": 0, "succeeded": 1, "failed": 0, "canceled": 0}
+    empty: Dict[str, Any] = {"counts": counts, "failures": [], "download_url": None}
+    return {"id": "batch_1", "tool": "convert", "status": status, **empty, **more}

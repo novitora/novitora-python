@@ -24,8 +24,10 @@
 - **Never twice:** every start and upload carries a repeat key, the same one on each try, and it stands on the error when
   all tries were in vain. `ONE_REQUEST` in `_files.py` never changes: it decides what a repeat looks like.
 - **One layer repeats:** three tries in all, in `send()`. Only two places count for themselves and send once below: a
-  download, three tries for each break after which it got on (`PROGRESS`), and waiting for a job, which goes on for five
-  minutes or `max_wait`.
+  download, three tries for each break after which it got on (`PROGRESS`), and waiting for a job or a batch, which goes
+  on for five minutes or `max_wait`. What a batch sends is `patient`: a `Retry-After` counts as no try there.
+- **A batch is JSON only,** so its files are sent first, a few at a time. What is wrong with a file fails only its own job:
+  never make it an exception, and an empty file goes inside the call because the API refuses it on its own.
 - **Nothing prints the key:** it travels as a `Secret`, and `_runners.py` puts it into the header last. No message quotes
   it, and the variables of the HTTP library go from every error: many programs log them.
 - **The HTTP library** (`httpx2`) is known in `_runners.py` only, and none of its types is public.
@@ -42,7 +44,7 @@
 
 ## Layout
 
-`src/novitora/_client.py` run, start, wait, upload, download · `_steps.py` requests, repeats, the key · `_runners.py` the
+`src/novitora/_client.py` run, start, wait, upload, download, batches · `_steps.py` requests, repeats, the key · `_runners.py` the
 two ways to run them, connections, certificates · `_files.py` what a file field takes, forms, uploads in parts · `_download.py`
 results · `_webhooks.py` the check of a call · `types.py`, `_resources.py`, `_tools.py` generated · `tests/` tests
 against a server that breaks on purpose, each with both clients · `tests/live/` the list every language runs.

@@ -1,5 +1,5 @@
 {
-  "about": "The public names of every Novitora library. One table for all languages: Python writes them in snake_case. The keys of `calls` are the operation ids of the specification; null means that a library covers the call by hand (see `helpers`) or leaves it out on purpose.",
+  "about": "The public names of every Novitora library. One table for all languages: Python writes them in snake_case. The keys of `calls` are the operation ids of the specification; null means that a library covers the call by hand (see `helpers`) or leaves it out on purpose. The calls of the tools have no entry, because their addresses follow one rule: `run` and `start` make /v1/tools/{tool}, `batches.run` and `batches.start` make /v1/batches/{tool}.",
   "helpers": [
     "run",
     "start",
@@ -9,6 +9,9 @@
     "fromPath",
     "files.upload",
     "fonts.add",
+    "batches.run",
+    "batches.start",
+    "batches.wait",
     "verifyWebhook",
     "request"
   ],
@@ -32,6 +35,11 @@
     "downloadJob": null,
     "getJobResult": null,
     "cancelJob": "jobs.cancel",
+    "listBatches": "batches.list",
+    "getBatch": "batches.get",
+    "deleteBatch": "batches.delete",
+    "downloadBatch": null,
+    "cancelBatch": "batches.cancel",
     "createWebhook": "webhooks.create",
     "listWebhooks": "webhooks.list",
     "getWebhook": "webhooks.get",
@@ -52,5 +60,5 @@
     "createPass": "passes.create",
     "deletePass": "passes.delete"
   },
-  "safeToRepeat": ["cancelJob", "updateWebhook"]
+  "safeToRepeat": ["cancelJob", "cancelBatch", "updateWebhook"]
 }

@@ -174,8 +174,8 @@ class Reading:
             if tag != self.tag:
                 raise NovitoraError("The file changed while it was being downloaded.")
             self.skip = 0 if answer.status == 206 else self.received
-            if answer.status != 206:
-                return
+        # Some send a part also to a request that asked for no part.
+        if answer.status == 206:
             part = re.match(r"bytes (\d+)-\d+/(\d+)?", headers.get("content-range", ""))
             if not part or int(part[1]) != self.received:
                 raise NovitoraError("The server sent another part of the file than asked for.")
@@ -184,10 +184,14 @@ class Reading:
                 self.size = int(part[2])
             if self.size is None:
                 raise NovitoraError("The server does not say how much of the file is missing.")
+        codings = {one.strip() for one in headers.get("content-encoding", "").lower().split(",")} - {"", "identity"}
+        self.packed = bool(codings)
+        if codings - {"gzip", "deflate"}:  # httpx unpacks others only with more packages
+            raise not_the_result(f"it came packed as {headers['content-encoding']!r}")
+        if self.received:
             return
-        self.packed = headers.get("content-encoding", "identity").strip().lower() not in ("", "identity")
         length = headers.get("content-length", "")
-        told = int(length) if length.isdecimal() and not self.packed else None
+        told = int(length) if length.isdecimal() and not self.packed and answer.status != 206 else None
         if self.size is None:
             self.size = told
         if self.file is None and headers.get("content-type", "").lower().startswith("text/html"):
@@ -199,7 +203,7 @@ class Reading:
         self.tag = tag if tag and not tag.startswith("W/") else None
 
     def has_end(self) -> bool:
-        return self.is_zip and not self.packed
+        return self.is_zip
 
     def take(self, answer: Answer) -> Flow[None]:
         try:

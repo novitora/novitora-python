@@ -166,6 +166,22 @@ def test_what_must_not_happen_twice_is_repeated_only_when_the_api_refused_it(ser
     assert len(server.seen) == 2
 
 
+@pytest.mark.parametrize(("before", "is_done"), [([503], False), ([429], False), ([500], True), ([500, 503], True)])
+def test_a_delete_that_finds_nothing_is_done_only_when_an_earlier_try_may_have_done_it(
+    serve: Serve, do: Do, before: List[int], is_done: bool
+) -> None:
+    def answer(_: Seen, reply: Reply, count: int) -> None:
+        is_early = count <= len(before)
+        reply.json(before[count - 1] if is_early else 404, failure("busy" if is_early else "not_found"))
+
+    server = serve(answer)
+    if is_done:
+        assert do(server, lambda client: client.jobs.delete("job_1")) is None
+    else:
+        with pytest.raises(NotFoundError):
+            do(server, lambda client: client.jobs.delete("job_1"))
+
+
 def test_a_repeated_delete_that_finds_nothing_is_done_and_a_first_one_is_an_error(serve: Serve, do: Do) -> None:
     server = serve(lambda _, reply, count: reply.hang_up() if count == 1 else reply.json(404, failure("not_found")))
     assert do(server, lambda client: client.jobs.delete("job_1")) is None

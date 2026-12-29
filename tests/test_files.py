@@ -778,6 +778,73 @@ def test_an_answer_without_a_body_is_not_saved_as_an_empty_result(serve: Serve, 
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize(
+    ("headers", "message"),
+    [
+        ({"etag": TAG, "content-range": "bytes 0-999/300000"}, None),
+        ({"content-range": "bytes 0-999/300000"}, "broke off"),
+        ({"etag": TAG}, "another part"),
+        ({"etag": TAG, "content-range": "bytes 0-999/*"}, "how much"),
+    ],
+)
+def test_a_part_that_nobody_asked_for_is_never_the_whole_result(
+    serve: Serve, do: Do, tmp_path: Path, headers: Dict[str, str], message: Optional[str]
+) -> None:
+    def answer(request: Seen, reply: Reply, count: int) -> None:
+        start = int(re.sub(r"\D", "", request.headers.get("range", "0")))
+        if start:
+            reply.send(206, CONTENT[start:], {"etag": TAG, "content-range": f"bytes {start}-299999/300000"})
+        else:
+            reply.send(206, CONTENT[:1000], headers)
+
+    server = serve(answer)
+    if message is None:
+        do(server, lambda client: save(client.download(result(server.url)), tmp_path / "r.pdf"))
+        assert (tmp_path / "r.pdf").read_bytes() == CONTENT
+        return
+    with pytest.raises(NovitoraError, match=message):
+        do(server, lambda client: save(client.download(result(server.url)), tmp_path / "r.pdf"))
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("coding", "body", "is_whole"),
+    [
+        ("gzip", gzip.compress(CONTENT), True),
+        ("identity, gzip", gzip.compress(CONTENT), True),
+        ("compress", CONTENT, False),
+        ("identity gzip", gzip.compress(CONTENT), False),
+    ],
+)
+def test_what_something_on_the_way_packed_is_unpacked_or_an_error(
+    serve: Serve, do: Do, tmp_path: Path, coding: str, body: bytes, is_whole: bool
+) -> None:
+    server = serve(lambda _, reply, count: reply.send(200, body, {"content-encoding": coding}))
+    if is_whole:
+        do(server, lambda client: save(client.download(result(server.url)), tmp_path / "r.pdf"))
+        assert (tmp_path / "r.pdf").read_bytes() == CONTENT
+        return
+    with pytest.raises(NovitoraError):
+        do(server, lambda client: save(client.download(result(server.url)), tmp_path / "r.pdf"))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_rest_of_a_file_is_not_taken_when_it_came_packed_in_a_way_that_nobody_can_unpack(
+    serve: Serve, do: Do, tmp_path: Path
+) -> None:
+    def answer(request: Seen, reply: Reply, count: int) -> None:
+        if "range" in request.headers:
+            rest = {"etag": TAG, "content-range": "bytes 1000-299999/300000", "content-encoding": "compress"}
+            reply.send(206, CONTENT[1000:], rest)
+        else:
+            reply.send(206, CONTENT[:1000], {"etag": TAG, "content-range": "bytes 0-999/300000"})
+
+    server = serve(answer)
+    with pytest.raises(NovitoraError):
+        do(server, lambda client: save(client.download(result(server.url)), tmp_path / "r.pdf"))
+    assert list(tmp_path.iterdir()) == []
+
+
 def zip_of(inside: bytes, is_big: bool = False) -> bytes:
     """A ZIP of one file that is not packed. A big one (ZIP64) has two more records before its last."""
     head, entry = b"PK\x03\x04".ljust(30, b"\0"), b"PK\x01\x02".ljust(46, b"\0")
@@ -826,6 +893,23 @@ def test_a_zip_is_whole_only_when_its_last_record_is_there_whatever_size_is_name
         with pytest.raises(APIConnectionError, match="broke off"):
             do(server, lambda client: save(client.download(done), tmp_path / "half.zip"))
     assert [one.name for one in tmp_path.iterdir()] == ["a.zip"]
+
+
+def test_a_zip_that_came_packed_has_to_be_whole_too(serve: Serve, do: Do, tmp_path: Path) -> None:
+    whole = zip_of(CONTENT)
+
+    def answer(request: Seen, reply: Reply, count: int) -> None:
+        body = gzip.compress(whole if request.path == "/whole" else whole[:500])
+        reply.send(200, body, {"content-type": "application/zip", "content-encoding": "gzip"})
+
+    server = serve(answer)
+    done = job("succeeded", output_count=2, outputs=[], download_url=f"{server.url}/whole")
+    do(server, lambda client: save(client.download(done), tmp_path / "a.zip"))
+    assert (tmp_path / "a.zip").read_bytes() == whole
+    done["download_url"] = f"{server.url}/half"
+    with pytest.raises(APIConnectionError, match="broke off"):
+        do(server, lambda client: save(client.download(done), tmp_path / "half.zip"))
+    assert not (tmp_path / "half.zip").exists()
 
 
 @pytest.mark.parametrize(("answer", "message"), [(another_length, "not the result"), (too_little, "broke off")])

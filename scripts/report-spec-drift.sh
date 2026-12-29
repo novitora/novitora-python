@@ -12,7 +12,7 @@ title="The API's OpenAPI spec changed"
 run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 body="The live spec at https://api.novitora.com/v1/openapi.json differs from openapi/openapi.json ($run_url).
 
-Run \`uv run python scripts/generate.py --fetch\`, update the client for anything new, and release."
+Run \`scripts/generate.py --fetch\`, update the client for anything new, and release."
 existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
 if [[ -n "$existing" ]]; then
   gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "Still different: $run_url"

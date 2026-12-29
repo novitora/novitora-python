@@ -29,4 +29,4 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 publishes a minor version, a `fix` a patch. A breaking change stops the release: a new first number is decided by a
 person first.
 
-What more there is to say about a release goes into `.release/notes/<version>.md`. It becomes part of its notes.
+What more there is to say about a release goes into `release-notes/<version>.md`. It becomes part of its notes.

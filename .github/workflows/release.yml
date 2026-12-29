@@ -1,20 +1,23 @@
 name: Release
 
-# Every push to main runs semantic-release. It reads the conventional commits since the last tag and, when one
-# is a feat, fix or perf, sets the version, builds and checks the wheel and sdist, tags v<version> and writes the
-# GitHub release. The publish job then puts those exact files on PyPI. Other commits release nothing.
+# Every push to main asks scripts/release/plan.mjs whether a commit since the last version tag is a feat, fix or perf.
+# When one is, the version goes through jobs that share nothing but the finished files:
 #
-# If publishing fails, re-run the failed publish job: the files stay attached to the run, files already on PyPI
-# are skipped, and the last step proves PyPI serves exactly what was built.
+#   plan     reads the commits and works out the number and the notes. It may only read.
+#   tests    all of ci.yml for this commit, on every version of Python and every system.
+#   build    makes the wheel and the sdist in a closed container, with no key, no right to write and no cache.
+#   publish  puts exactly these files on PyPI. It proves with its identity who it is, and of
+#            others it runs only the action of PyPI itself.
+#   release  writes the release on GitHub with the list of parts, which makes the tag. It runs
+#            nothing of others.
 #
-# semantic-release pushes the tag before it writes the GitHub release, so the files are kept and published even
-# when that last step fails; then write the release for the tag by hand. A re-run after the tag exists releases
-# nothing, so never delete a tag that may already be on the registry.
+# Any job can be started again on its own: the files stay with the run for 30 days, files that are on PyPI already
+# are compared and left alone, and so is a release that is out. The tag comes last, so a version that PyPI did not take has
+# no tag. How to build the same file on your own machine: scripts/release/in-container.sh.
 on:
   push:
     branches: [main]
-  # Runs the same release from main by hand, for a first release or after an outage. semantic-release
-  # releases only from main, and the pypi environment admits only main.
+  # Runs the same release from main by hand, after an outage. The pypi environment admits only main.
   workflow_dispatch:
 
 permissions: {}
@@ -24,71 +27,113 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Version and build
+  plan:
+    name: Plan
+    if: github.ref == 'refs/heads/main' # started by hand on another branch, nothing goes out
     runs-on: ubuntu-latest
     permissions:
-      contents: write # push the version tag and create the GitHub release
+      contents: read
     outputs:
-      version: ${{ steps.semantic-release.outputs.version }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 0 # every commit since the last version tag
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - id: plan
+        run: node scripts/release/plan.mjs
+
+  tests:
+    name: Tests
+    uses: $/.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  build:
+    name: Build
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7.0.1
         with:
-          python-version: "3.13"
-          enable-cache: false # a release builds from nothing cached
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          fetch-depth: 0 # the plan once more, for release.json
+          persist-credentials: false
+      - run: scripts/release/in-container.sh "$VERSION" out
+      - name: Add the plan and the list of parts
+        run: |
+          node scripts/release/plan.mjs release.json
+          python3 scripts/release/parts.py release.json out
+          mv release.json out/
+      - uses: actions/upload-artifact@v7.0.2
         with:
-          node-version: 26
-      - run: uv sync --locked
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run pyright
-      - run: uv run pytest -n 4
-      - run: uv run python scripts/check_names.py
-      - run: npm ci --ignore-scripts --prefix .release
-      - name: semantic-release
-        id: semantic-release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: .release/node_modules/.bin/semantic-release
-      - name: Keep the files for the publish job
-        if: ${{ !cancelled() && steps.semantic-release.outputs.version != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dist
-          path: dist/
+          name: package
+          path: out/
           if-no-files-found: error
           retention-days: 30
+          overwrite: true # for a job that is started again
+      # The files are out of reach by now, so what runs from here on cannot change them.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: false
+      - name: The wheel and sdist hold what they should and install
+        run: uv run --locked python scripts/dist_check.py "$VERSION" out
 
   publish:
     name: Publish to PyPI
-    needs: release
-    if: ${{ !cancelled() && needs.release.outputs.version != '' }}
+    needs: [plan, tests, build]
     runs-on: ubuntu-latest
-    # PyPI trusted publishing names this repository, workflow and environment, so only this job can publish.
-    # The pypi environment admits only main. No token is stored anywhere.
+    # PyPI trusts exactly this workflow file and this environment, which admits only main. No key is stored anywhere.
     environment:
       name: pypi
-      url: https://pypi.org/project/novitora/${{ needs.release.outputs.version }}/
+      url: https://pypi.org/project/novitora/${{ needs.plan.outputs.version }}/
     permissions:
       contents: read
-      id-token: write # PyPI trusted publishing and attestations
+      id-token: write # PyPI trusted publishing and the proof of origin
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@v8.0.2
         with:
-          name: dist
-          path: dist
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-        with:
-          skip-existing: true # a re-run uploads only what is missing; the next step checks every file
-      - name: PyPI serves exactly the built files
+          name: package
+          path: out
+      - run: scripts/release/take-packages.sh
+      # Files of this version that an earlier run left there must be these ones, or two commits would share one version.
+      - name: PyPI holds nothing else under this version
         env:
-          VERSION: ${{ needs.release.outputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: python3 scripts/verify_pypi.py --before "$VERSION"
+      # PyPI takes the library from its own repository only. Anywhere else, such as a fork, everything before this runs.
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+        if: github.repository == 'novitora/novitora-python'
+        with:
+          skip-existing: true # a job that is started again uploads only what is missing; the next step checks every file
+      - name: PyPI serves exactly the built files
+        if: github.repository == 'novitora/novitora-python'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
         run: python3 scripts/verify_pypi.py "$VERSION"
+
+  release:
+    name: Release on GitHub
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the release and its tag
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: package
+          path: out
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/release/release-on-github.mjs out

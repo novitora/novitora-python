@@ -4,11 +4,11 @@
 # MIT applies to this client software and its associated documentation only; the Novitora service, API, and brand remain proprietary to Uptraff Ltd (https://novitora.com/terms).  # noqa: E501
 """Checks the built wheel and sdist before they are published.
 
-Usage: scripts/build.sh && python scripts/dist_check.py [<version>]
+Usage: scripts/build.sh && python scripts/dist_check.py [<version> [<folder>]]
 
-Fails loudly unless dist/ holds exactly one wheel and one sdist of that version (default: the version in
-src/novitora/_version.py), each with the files a user needs and nothing else, and the wheel installs into an
-empty virtual environment and imports with that version.
+Fails loudly unless the folder (default: dist/) holds exactly one wheel and one sdist of that version (default:
+the version in src/novitora/_version.py), each with the files a user needs and nothing else, and the wheel installs
+into an empty virtual environment and imports with that version.
 """
 
 from __future__ import annotations
@@ -40,8 +40,9 @@ def repo_version() -> str:
 
 def main() -> None:
     version = sys.argv[1] if len(sys.argv) > 1 else repo_version()
-    wheels = sorted(DIST.glob("*.whl"))
-    sdists = sorted(DIST.glob("*.tar.gz"))
+    folder = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else DIST
+    wheels = sorted(folder.glob("*.whl"))
+    sdists = sorted(folder.glob("*.tar.gz"))
     if [p.name for p in wheels] != [f"novitora-{version}-py3-none-any.whl"]:
         fail(f"expected one wheel novitora-{version}-py3-none-any.whl, found {[p.name for p in wheels]}")
     if [p.name for p in sdists] != [f"novitora-{version}.tar.gz"]:

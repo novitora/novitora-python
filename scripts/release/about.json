@@ -1,0 +1,6 @@
+{
+  "package": "novitora",
+  "repository": "novitora/novitora-python",
+  "moving_major_tag": false,
+  "workflows_without_lock": []
+}

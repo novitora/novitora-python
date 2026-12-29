@@ -1,0 +1,18 @@
+{
+  "package": "novitora",
+  "version": "1.2.0",
+  "commit": "3a39308b3bdf6bbf92c75dd60b87277784ddf210",
+  "files": {
+    "novitora-1.2.0-py3-none-any.whl": "sha256:1d78ad267c7890b5db90d799924e0912e9fba62db213875b659112f51bf06fc4",
+    "novitora-1.2.0.tar.gz": "sha256:747b8a6bb328d5943cbd4e3dbfb582a3180807f381c948cb249649afecb7e7df"
+  },
+  "pull_requests": {},
+  "other_commits": {
+    "2b17f59": "newer copy of the API's document",
+    "3a39308": "every refusal says its limit and when to try again"
+  },
+  "new_packages": [],
+  "changed_workflows": [],
+  "signed_at": "2026-12-29T20:03:20Z",
+  "key": "novitora-2026-1"
+}

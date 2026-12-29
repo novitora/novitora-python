@@ -23,16 +23,18 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, cast
 
 import pytest
-from conftest import REAL_SLEEP, Do, Reply, Seen, Serve, failure, job
+from conftest import REAL_SLEEP, Do, Reply, Seen, Serve, batch, failure, job
 
 from novitora import (
     APIConnectionError,
+    APIError,
     AsyncNovitora,
     File,
     Novitora,
     NovitoraError,
     ServerError,
     from_path,
+    has_ended,
     save,
 )
 from novitora._files import CHUNK, Body, open_file
@@ -707,6 +709,65 @@ def another_length(reply: Reply) -> None:
 def too_little(reply: Reply) -> None:
     reply.send(200, b"x" * 60, {"content-length": "", "connection": "close"})
     reply.hang_up()
+
+
+def test_a_download_that_fails_names_its_job_or_batch_so_nobody_pays_for_the_work_again(
+    serve: Serve, do: Do, tmp_path: Path
+) -> None:
+    def answer(request: Seen, reply: Reply, count: int) -> None:
+        if request.path == "/v1/jobs/job_1":
+            reply.json(200, several)
+        elif request.path == "/gone":
+            reply.json(410, failure("link_expired"))
+        elif request.path.startswith("/v1/"):
+            reply.json(500, failure("internal_error"))
+        else:
+            reply.send(200, b"x", {"content-length": "1000"})
+            reply.hang_up()
+
+    server = serve(answer)
+    several = job("succeeded", output_count=2, download_url=f"{server.url}/hidden")
+    done = batch("finished", download_url=f"{server.url}/hidden")
+    gone = {**several, "download_url": f"{server.url}/gone"}
+    sources: List[Any] = [several, gone, done, "job_1", "job_unread", "batch_unread"]
+    for source in sources:
+        with pytest.raises(NovitoraError) as caught:
+            do(server, lambda client, source=source: save(client.download(source), tmp_path / "a.zip"))
+        id = source if isinstance(source, str) else source["id"]
+        named = caught.value.batch if id.startswith("batch") else caught.value.job
+        assert named is not None
+        assert named["id"] == id
+        assert "hidden" not in str(caught.value)
+    with pytest.raises(NovitoraError) as caught:
+        do(server, lambda client: client.wait("job_unread", max_wait=1))
+    assert caught.value.job is not None
+    assert caught.value.job["id"] == "job_unread"
+
+
+def test_goes_on_with_a_job_of_which_only_the_id_is_known_as_an_error_may_name_it(
+    serve: Serve, do: Do, tmp_path: Path
+) -> None:
+    def answer(request: Seen, reply: Reply, count: int) -> None:
+        if request.path == "/d":
+            reply.send(200, b"pdf")
+        elif request.path == "/v1/jobs/job_1":
+            reply.json(200, job("succeeded", output_count=1, download_url=f"{server.url}/d"))
+        else:
+            reply.json(500, failure("internal_error"))
+
+    server = serve(answer)
+    unread: Any = {"id": "job_1"}
+    do(server, lambda client: save(client.download(unread), tmp_path / "a.pdf"))
+    assert [file.name for file in tmp_path.iterdir()] == ["a.pdf"]
+    assert do(server, lambda client: client.wait(unread, max_wait=0))["status"] == "succeeded"
+    other: Any = {"id": "batch_1"}
+    for max_wait in (0, 0.001):
+        with pytest.raises(APIError):
+            do(server, lambda client, max_wait=max_wait: client.batches.wait(other, max_wait=max_wait))
+    assert not has_ended(unread)
+    with pytest.raises(APIError) as caught:
+        do(server, lambda client: client.wait("job_2\n", max_wait=0))
+    assert caught.value.job == {"id": "job_2\n"}
 
 
 def test_an_answer_without_a_body_is_not_saved_as_an_empty_result(serve: Serve, do: Do, tmp_path: Path) -> None:

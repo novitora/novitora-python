@@ -95,7 +95,7 @@ ENDED = ("succeeded", "failed", "canceled", "finished")
 
 def has_ended(job: Mapping[str, Any]) -> bool:
     """True when the job or the batch has ended. A state that you do not know means: not yet."""
-    return job["status"] in ENDED
+    return job.get("status") in ENDED
 
 
 def deadline(max_wait: Optional[float]) -> float:
@@ -191,7 +191,8 @@ def wait_flow(
     if not isinstance(cast(object, thing), str) and not (isinstance(cast(object, thing), Mapping) and "id" in thing):
         raise NovitoraError(f"wait() takes a {kind}, or its id.")
     known: Optional[Mapping[str, Any]] = None if isinstance(thing, str) or "status" not in thing else thing
-    path = f"/v1/{'jobs' if kind == 'job' else 'batches'}/{segment(thing if isinstance(thing, str) else thing['id'])}"
+    id = thing if isinstance(thing, str) else thing["id"]
+    path = f"/v1/{'jobs' if kind == 'job' else 'batches'}/{segment(id)}"
     own = checked(options)
     heard = monotonic()
     failed = 0
@@ -245,7 +246,7 @@ def wait_flow(
     except NovitoraError as error:
         # So that whoever catches it can wait on.
         if getattr(error, kind) is None:
-            setattr(error, kind, known)
+            setattr(error, kind, known or {"id": id})  # not read yet, but it is there and paid
         raise
     return known
 

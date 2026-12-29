@@ -1,0 +1,27 @@
+{
+  "package": "novitora",
+  "version": "1.4.0",
+  "commit": "7d513a4721da2f6503dbc29509e5a369b20fe9bf",
+  "files": {
+    "novitora-1.4.0-py3-none-any.whl": "sha256:0a39b6cc7be3095cc83212d452beb88f5af12bd05e16dc4f485dbc39df331a1d",
+    "novitora-1.4.0.tar.gz": "sha256:697176bb2e6c018a4984e479917e47bbf674b90cb890f5606b58c3bc4b008cd6"
+  },
+  "pull_requests": {
+    "14": "questions go to the help page of the API",
+    "15": "the README says that the beta preview has ended",
+    "16": "every tool of the API, and no job is started twice after a broken connection"
+  },
+  "new_packages": [
+    "anyio",
+    "certifi",
+    "cryptography",
+    "httpx2",
+    "socksio"
+  ],
+  "changed_workflows": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml"
+  ],
+  "signed_at": "2026-12-29T20:03:42Z",
+  "key": "novitora-2026-1"
+}

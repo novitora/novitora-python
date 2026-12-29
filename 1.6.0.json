@@ -1,0 +1,19 @@
+{
+  "package": "novitora",
+  "version": "1.6.0",
+  "commit": "38555d87c8df6818ed15a24087b96f2ae87ab33f",
+  "files": {
+    "novitora-1.6.0-py3-none-any.whl": "sha256:321c3237aff539484cca2c8619ed49f58e3d3228b8e89b1bf6f22dfea482f269",
+    "novitora-1.6.0.tar.gz": "sha256:67faccdfbb73edce7034eda1ddb7dc100d1538902f5b1afde4f38a7a7c00ceb2"
+  },
+  "pull_requests": {
+    "18": "the check for macOS runs on an Intel Mac",
+    "19": "your team's own fonts"
+  },
+  "new_packages": [],
+  "changed_workflows": [
+    ".github/workflows/ci.yml"
+  ],
+  "signed_at": "2026-12-29T20:03:58Z",
+  "key": "novitora-2026-1"
+}

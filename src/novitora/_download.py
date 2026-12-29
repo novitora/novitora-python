@@ -74,17 +74,16 @@ def safe_name(name: Optional[str], unnamed: str) -> str:
     return unnamed if last in ("", ".", "..") else last
 
 
-def place_of(
-    settings: Settings, source: DownloadSource, options: RequestOptions
-) -> Flow[Tuple[Call, Optional[Mapping[str, Any]]]]:
+def about(thing: Mapping[str, Any], error: NovitoraError) -> None:
+    """Names the job or the batch on an error, so whoever catches it goes on with that and does not pay for it again."""
+    kind = str(thing["id"]).partition("_")[0]
+    if kind in ("job", "batch") and getattr(error, kind) is None:
+        setattr(error, kind, thing)
+
+
+def place_of(thing: Mapping[str, Any]) -> Tuple[Call, Optional[Mapping[str, Any]]]:
     """Where the bytes are: the link, or the API itself when there is none. And what the API knows of the file, when it
     is a single one: nobody knows the name and the size of a ZIP before it comes."""
-    thing: Any = source
-    if not isinstance(cast(object, source), str) and not (isinstance(cast(object, source), Mapping) and "id" in source):
-        raise NovitoraError("download() takes a job, a batch or a file, or the id of one.")
-    if isinstance(source, str):
-        kind = {"job": "jobs", "batch": "batches"}.get(source.partition("_")[0], "files")
-        thing = yield from send_json(settings, Call("GET", f"/v1/{kind}/{segment(source)}"), options)
     if "counts" in thing:
         # Without a link the API says why: the batch has not ended, or it has no ZIP.
         if thing["download_url"]:
@@ -140,8 +139,14 @@ class Reading:
     """The one that is being read now."""
 
     def __init__(
-        self, settings: Settings, call: Call, options: RequestOptions, file: Optional[Mapping[str, Any]]
+        self,
+        settings: Settings,
+        call: Call,
+        options: RequestOptions,
+        file: Optional[Mapping[str, Any]],
+        thing: Mapping[str, Any],
     ) -> None:
+        self.thing = thing
         self.settings = settings
         self.call = call
         self.options = options
@@ -207,6 +212,13 @@ class Reading:
         self.tried = max(self.tried, answer.tried)  # the tries before the first byte count as well
 
     def next(self) -> Flow[Optional[Bytes]]:
+        try:
+            return (yield from self.next_chunk())
+        except NovitoraError as error:
+            about(self.thing, error)
+            raise
+
+    def next_chunk(self) -> Flow[Optional[Bytes]]:
         while True:
             try:
                 chunk: Optional[Bytes] = yield NextChunk(self.answer.chunks)
@@ -264,11 +276,23 @@ class Reading:
 
 
 def open_download(settings: Settings, source: DownloadSource, options: RequestOptions) -> Flow[Reading]:
-    call, file = yield from place_of(settings, source, options)
-    # Packed bytes would have other places than those a broken download asks for again.
-    call.headers = {"accept-encoding": "identity"}
-    reading = Reading(settings, call, options, file)
-    yield from reading.take((yield from send(settings, call, options, lambda answer: answer, stream=True)))
+    if not isinstance(cast(object, source), str) and not (isinstance(cast(object, source), Mapping) and "id" in source):
+        raise NovitoraError("download() takes a job, a batch or a file, or the id of one.")
+    # Until it was read, only its id is known, and that is enough to wait for it.
+    thing: Mapping[str, Any] = {"id": source} if isinstance(source, str) else cast(Any, source)
+    try:
+        kind = {"job": "jobs", "batch": "batches"}.get(str(thing["id"]).partition("_")[0], "files")
+        # An error can name a job of which only the id is known.
+        if isinstance(source, str) or (kind != "files" and "status" not in thing):
+            thing = yield from send_json(settings, Call("GET", f"/v1/{kind}/{segment(thing['id'])}"), options)
+        call, file = place_of(thing)
+        # Packed bytes would have other places than those a broken download asks for again.
+        call.headers = {"accept-encoding": "identity"}
+        reading = Reading(settings, call, options, file, thing)
+        yield from reading.take((yield from send(settings, call, options, lambda answer: answer, stream=True)))
+    except NovitoraError as error:
+        about(thing, error)
+        raise
     return reading
 
 

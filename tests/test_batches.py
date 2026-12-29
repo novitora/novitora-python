@@ -134,13 +134,75 @@ def test_a_full_minute_is_waited_out_however_often_the_api_says_so_but_not_a_ful
         do(server, lambda client: client.batches.start("convert", given))
     assert (refused, caught.value.retry_after) == (1, 3600)
 
-    # Five minutes at most: then the caller hears of it.
+    # Five minutes at most, with the bit by chance: then the caller hears of it.
+    refused = 0
+    pause = "299"
+    with monkeypatch.context() as patch, pytest.raises(RateLimitError):
+        patch.setattr("novitora._steps.random.random", lambda: 0.5)
+        do(server, lambda client: client.batches.start("convert", given))
+    assert refused == 1
     refused = 0
     pause = "1"
     monkeypatch.setattr("novitora._steps.monotonic", lambda: time.monotonic() + refused * 301)
     with pytest.raises(RateLimitError):
         do(server, lambda client: client.batches.start("convert", given))
     assert refused == 1
+
+
+def test_every_call_of_a_batch_waits_longer_than_a_minute_when_the_api_says_so_also_each_of_a_big_file(
+    serve: Serve, do: Do
+) -> None:
+    refused: Dict[str, int] = {}
+
+    def answer(request: Seen, reply: Reply, count: int) -> None:
+        call = f"{request.method} {request.path}"
+        refused[call] = refused.get(call, 0) + 1
+        if refused[call] == 1:
+            reply.json(429, failure("rate_limited", True), {"retry-after": "61"})
+        elif request.method == "PUT":
+            reply.send(200)
+        elif request.path == "/v1/files/start-upload":
+            parts = [{"number": 1, "offset": 0, "size": 5, "url": f"{server.url}/part", "received": False}]
+            upload: Dict[str, Any] = {"method": "PUT", "headers": {}, "parts": parts, "expires_at": ""}
+            reply.json(200, {"id": "file_big", "upload": upload})
+        else:
+            takes(request, reply)
+
+    server = serve(answer)
+    do(server, lambda client: client.batches.start("convert", {"files": [bytes(21 * 1024 * 1024)], "to": "pdf"}))
+    assert refused == {
+        "POST /v1/files/start-upload": 2,
+        "PUT /part": 2,
+        "GET /v1/files/file_big": 2,
+        "POST /v1/batches/convert": 2,
+    }
+
+
+def test_a_batch_waits_no_hour_for_something_that_is_broken(serve: Serve, do: Do) -> None:
+    server = serve(lambda _, reply, count: reply.send(502, b"", {"retry-after": "3600"}))
+    with pytest.raises(APIError):
+        do(server, lambda client: client.batches.start("convert", {"files": ["file_1"], "to": "pdf"}))
+    assert len(server.seen) == 1
+
+
+def test_a_part_that_is_refused_stops_the_other_parts_that_wait(serve: Serve, do: Do, pauses: List[float]) -> None:
+    def answer(request: Seen, reply: Reply, count: int) -> None:
+        if request.path == "/v1/files/start-upload":
+            parts = [
+                {"number": i, "offset": i, "size": 1, "url": f"{server.url}/part{i}", "received": False} for i in (1, 2)
+            ]
+            upload: Dict[str, Any] = {"method": "PUT", "headers": {}, "parts": parts, "expires_at": ""}
+            reply.json(200, {"id": "file_big", "upload": upload})
+        elif request.path == "/part1":
+            REAL_SLEEP(0.1)
+            reply.json(413, failure("file_too_large"))
+        else:
+            reply.json(429, failure("rate_limited", True), {"retry-after": "200"})
+
+    server = serve(answer)
+    with pytest.raises(APIError, match="file_too_large"):
+        do(server, lambda client: client.batches.start("convert", {"files": [bytes(21 * 1024 * 1024)], "to": "pdf"}))
+    assert sum(pauses) < 100
 
 
 def test_a_file_that_the_api_refuses_is_named_stops_the_others_and_starts_nothing(serve: Serve, do: Do) -> None:

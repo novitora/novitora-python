@@ -9,6 +9,7 @@ import math
 import platform
 import sys
 import time
+import traceback
 from typing import Any, Callable, List, Type
 
 import pytest
@@ -27,7 +28,7 @@ from novitora import (
     ServerError,
     __version__,
 )
-from novitora._errors import retry_after_seconds
+from novitora._errors import quoted, retry_after_seconds
 from novitora._steps import pause_before
 
 INPUT = {"file": "https://novitora.com/samples/invoice.docx", "to": "pdf"}
@@ -392,6 +393,36 @@ def test_only_what_has_nothing_to_say_may_answer_without_a_body(serve: Serve, do
     do(server, lambda client: client.jobs.delete("job_1"))
     do(server, lambda client: client.request("POST", "/v1/something-new"))
     assert len(server.seen) == before + 2
+
+
+@pytest.mark.parametrize("status", [200, 302, 500])
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<html><script>go("/x?token=hidden")</script><a href=/dl/hidden>Sign in</a> to the Wi-Fi at '
+        "https://hidden.test/a or /files/hidden?x=1</html>",
+        '<a title="A > B" href=/dl/hidden>Sign in</a>',
+        'Go to "/dl/hidden", (/dl/hidden) or ./dl/hidden with the code hidden_0123456789_0123456789',
+        '{"object":"webhook","secret":"hidden',
+        ' ["hidden"]',
+    ],
+)
+def test_an_error_shows_no_link_and_no_secret_of_what_came_as_the_answer(
+    serve: Serve, do: Do, status: int, body: str
+) -> None:
+    server = serve(lambda _, reply, count: reply.send(status, body.encode()))
+    with pytest.raises(NovitoraError) as caught:
+        do(server, lambda client: client.account.get())
+    assert "hidden" not in "".join(traceback.format_exception(caught.type, caught.value, caught.tb, chain=True))
+    if body.startswith("<html"):
+        assert "Sign in to the Wi-Fi at" in str(caught.value)
+
+
+def test_a_strange_answer_keeps_nobody_busy() -> None:
+    began = time.monotonic()
+    for one in ("?", "<", "<script", "=", "a", " "):
+        quoted(one * 1_000_000)
+    assert time.monotonic() - began < 1
 
 
 @pytest.mark.parametrize("page", [b"<html>Sign in to the Wi-Fi of this hotel</html>", b'"Sign in to the Wi-Fi"'])

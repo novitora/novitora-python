@@ -5,8 +5,8 @@
 
 from __future__ import annotations
 
+import errno
 import io
-import json
 import os
 import re
 import stat
@@ -29,8 +29,22 @@ from typing import (
     cast,
 )
 
-from ._errors import APIError, InvalidRequestError, NovitoraError
-from ._steps import All, Call, Flow, Gated, RequestOptions, Settings, plain, send, send_json, upload_key
+from ._errors import APIError, InvalidRequestError, NovitoraError, about_file
+from ._steps import (
+    All,
+    Broken,
+    Call,
+    Flow,
+    Gated,
+    RequestOptions,
+    Settings,
+    Work,
+    json_of,
+    plain,
+    send,
+    send_json,
+    upload_key,
+)
 
 if TYPE_CHECKING:
     from .types import FileObject
@@ -87,7 +101,13 @@ class Source:
         self.lock = threading.Lock()
         if isinstance(data, Path):
             self.path = data
-            found = os.stat(data)
+            try:
+                found = os.stat(data)
+                # Opening it always would take one of the few files that a program may have open.
+                if stat.S_ISREG(found.st_mode) and not os.access(data, os.R_OK):
+                    open(data, "rb").close()
+            except OSError as error:
+                raise about_file(f"The file {os.path.abspath(data)} cannot be read", error) from error
             if not stat.S_ISREG(found.st_mode):
                 raise NovitoraError(f'"{data}" is not a file, perhaps a folder.')
             self.size = found.st_size
@@ -106,27 +126,46 @@ class Source:
             self.size = len(self.bytes)
 
     def read(self, offset: int, length: int) -> Iterator[bytes]:
-        file = None if self.path is None else open(self.path, "rb")  # noqa: SIM115
+        if self.path is not None:
+            return self.read_path(self.path, offset, length)
+        return self.read_given(offset, length)
+
+    def read_path(self, path: Path, offset: int, length: int) -> Iterator[bytes]:
+        file: Optional[IO[bytes]] = None
         try:
+            file = open(path, "rb")  # noqa: SIM115
+            file.seek(offset)
             while length > 0:
-                wanted = min(CHUNK, length)
-                if file is not None:
-                    file.seek(offset)
-                    chunk = file.read(wanted)
-                elif self.stream is not None:
-                    with self.lock:
-                        self.stream.seek(self.start + offset)
-                        chunk = self.stream.read(wanted)
-                else:
-                    chunk = self.bytes[offset : offset + wanted]
+                chunk = file.read(min(CHUNK, length))
                 if not chunk:
                     raise NovitoraError("The file became shorter while it was being sent.")
-                offset += len(chunk)
                 length -= len(chunk)
+                if not length:
+                    file.close()  # before the last bytes go: many small files at once need no place of their own
                 yield chunk
+        except OSError as error:
+            if error.errno in (errno.EMFILE, errno.ENFILE):
+                # Others end soon, and then there is a place again. So it is tried again like a broken connection.
+                raise Broken("this program has too many files open") from error
+            raise about_file(f"The file {os.path.abspath(path)} cannot be read", error) from error
         finally:
             if file is not None:
                 file.close()
+
+    def read_given(self, offset: int, length: int) -> Iterator[bytes]:
+        while length > 0:
+            wanted = min(CHUNK, length)
+            if self.stream is not None:
+                with self.lock:
+                    self.stream.seek(self.start + offset)
+                    chunk = self.stream.read(wanted)
+            else:
+                chunk = self.bytes[offset : offset + wanted]
+            if not chunk:
+                raise NovitoraError("The file became shorter while it was being sent.")
+            offset += len(chunk)
+            length -= len(chunk)
+            yield chunk
 
 
 Piece = Union[bytes, Tuple[Source, int, int]]
@@ -350,15 +389,15 @@ def prepare_input(
     if not local:
         return {"json": fields}
 
-    files = [(one, open_file(one.value, one.field)) for one in local]
+    files: List[Tuple[Local, Opened]] = yield Work(lambda: [(one, open_file(one.value, one.field)) for one in local])
     if not named and sum(opened.source.size for _, opened in files) <= ONE_REQUEST:
         form: List[Tuple[str, Union[str, Opened]]] = []
         for field, value in fields.items():
             here = [opened for one, opened in files if one.field == field]
             if here:
                 form.extend((field, opened) for opened in here)
-            elif isinstance(value, (list, tuple, Mapping)):
-                form.append((field, json.dumps(value, ensure_ascii=False, separators=(",", ":"))))
+            elif isinstance(value, (list, tuple, Mapping, set, frozenset)):
+                form.append((field, json_of(value)))
             elif value is not None:
                 form.append((field, plain(value)))
         return form_of(form)
@@ -423,6 +462,6 @@ def prepare_batch(
             place.holder[place.at] = sent
 
     # All are opened before the first one is sent. That reads nothing yet, and finds the one that is not there.
-    flows = [upload(places, open_file(places[0].value, places[0].spot)) for places in same.values()]
-    yield from send_all(flows, failures)
+    opened: List[Opened] = yield Work(lambda: [open_file(places[0].value, places[0].spot) for places in same.values()])
+    yield from send_all([upload(places, one) for places, one in zip(same.values(), opened, strict=True)], failures)
     return fields

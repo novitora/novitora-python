@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import email.utils
+import errno
 import re
+import ssl
 import time
+from functools import cache
 from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple, Type, cast
 
 if TYPE_CHECKING:
@@ -37,6 +40,54 @@ def _made_again(kind: Type[NovitoraError], args: Tuple[Any, ...], facts: Dict[st
     error = kind.__new__(kind, *args)
     error.__dict__.update(facts)
     return error
+
+
+WHY = {
+    errno.ENOENT: "it is not there",
+    errno.EACCES: "permission denied",
+    errno.EPERM: "permission denied",
+    errno.EEXIST: "a file is in the way",
+    errno.ENOTDIR: "a file is in the way",
+    errno.ENOSPC: "the disk is full",
+    errno.EMFILE: "this program has too many files open",
+}
+
+
+class FileError(NovitoraError):
+    """What the system says about a file. Each one is also the error of the system itself, such as
+    ``FileNotFoundError``, so a program that catches that one goes on as before."""
+
+    kind: Type[OSError]
+    words: str
+
+    def __str__(self) -> str:
+        return self.words
+
+    def __reduce__(self) -> Tuple[Any, ...]:
+        return _file_error_again, (self.kind, self.args, self.filename, self.__dict__)
+
+    filename: Any
+
+
+@cache
+def _file_error(kind: Type[OSError]) -> Type[FileError]:
+    return cast(Type[FileError], type(kind.__name__, (FileError, kind), {"kind": kind, "__module__": __name__}))
+
+
+def _file_error_again(kind: Type[OSError], args: Tuple[Any, ...], filename: Any, facts: Dict[str, Any]) -> FileError:
+    error = _file_error(kind)(*args, *(() if filename is None else (filename,)))
+    error.__dict__.update(facts)
+    return error
+
+
+def about_file(what: str, cause: OSError) -> FileError:
+    """``what`` says which file, and what was to be done with it."""
+    number = 0 if isinstance(cause, ssl.SSLError) else cause.errno or 0  # those have numbers of their own
+    code = errno.errorcode.get(number)
+    why = WHY.get(number)
+    words = f"{what}: {f'{why} ({code})' if why else code or cause}."
+    args = cause.args[:2]
+    return _file_error_again(type(cause), args, cause.filename if len(args) == 2 else None, {"words": words})
 
 
 class APIError(NovitoraError):

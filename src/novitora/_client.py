@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import math
+import re
 import ssl
 import sys
 from time import monotonic
@@ -18,7 +19,7 @@ from ._errors import (
     NovitoraError,
     retry_after_seconds,
 )
-from ._files import LocalFile, is_file, open_file, prepare_batch, prepare_input, send_file
+from ._files import LocalFile, Opened, is_file, open_file, prepare_batch, prepare_input, send_file
 from ._resources import (
     Account,
     AsyncAccount,
@@ -51,6 +52,7 @@ from ._steps import (
     RequestOptions,
     Settings,
     Sleep,
+    Work,
     checked,
     is_number,
     keyed,
@@ -186,7 +188,9 @@ def wait_flow(
     options: RequestOptions,
 ) -> Flow[Any]:
     """Waits until it has ended, or until the caller's time is over, and gives it as it is then."""
-    known: Optional[Mapping[str, Any]] = None if isinstance(thing, str) else thing
+    if not isinstance(cast(object, thing), str) and not (isinstance(cast(object, thing), Mapping) and "id" in thing):
+        raise NovitoraError(f"wait() takes a {kind}, or its id.")
+    known: Optional[Mapping[str, Any]] = None if isinstance(thing, str) or "status" not in thing else thing
     path = f"/v1/{'jobs' if kind == 'job' else 'batches'}/{segment(thing if isinstance(thing, str) else thing['id'])}"
     own = checked(options)
     heard = monotonic()
@@ -255,7 +259,7 @@ def upload_flow(settings: Settings, file: LocalFile, options: RequestOptions) ->
     if not is_file(file):
         raise NovitoraError('files.upload() takes a file: from_path("…"), bytes, or a file that was opened with "rb".')
     key = given.get("idempotency_key") or new_repeat_key()
-    opened = open_file(file, "file")
+    opened: Opened = yield Work(lambda: open_file(file, "file"))
     return (yield from keyed(key, send_file(settings, opened, key, given)))
 
 
@@ -272,7 +276,9 @@ def add_font_flow(settings: Settings, input: Mapping[str, Any], options: Request
 
 
 def any_call(method: str, path: str, query: Optional[Mapping[str, Any]], json: Any, options: RequestOptions) -> Call:
-    if not path.startswith("/") or path.startswith("//"):
+    if not isinstance(cast(object, method), str) or not re.fullmatch("[A-Za-z_-]+", method):
+        raise NovitoraError("The method is a text, such as GET.")
+    if not isinstance(cast(object, path), str) or not path.startswith("/") or path.startswith("//"):
         raise NovitoraError("The path has to begin with /, such as /v1/jobs.")
     return Call(
         method.upper(),

@@ -179,6 +179,14 @@ class Ask:
 
 
 @dataclass
+class Work:
+    """Calls a function that may have to wait for a disk or a stream. The async client does it in a thread, so that
+    everything else goes on."""
+
+    function: Callable[[], Any] = field(repr=False)
+
+
+@dataclass
 class NextChunk:
     """The next bytes of an open response, or None at its end."""
 
@@ -204,7 +212,7 @@ class All:
     flows: Sequence[Flow[None]]
 
 
-Step = Union[Send, Sleep, Ask, NextChunk, Close, Gated, All]
+Step = Union[Send, Sleep, Ask, Work, NextChunk, Close, Gated, All]
 Flow = Generator[Step, Any, T]
 
 
@@ -301,7 +309,9 @@ class Settings:
         api_key = os.environ.get("NOVITORA_API_KEY") if api_key is None else api_key
         self.api_key = api_key if callable(api_key) else self.checked_key(api_key)
 
-    def checked_key(self, text: Optional[str]) -> Optional[Secret]:
+    def checked_key(self, text: object) -> Optional[Secret]:
+        if text is not None and not isinstance(text, str):
+            raise NovitoraError("`api_key` is a text, or a function that gives one.")
         key = (text or "").strip()
         # Without the key: an error is often kept in a log.
         if re.search(r"[^\x21-\x7e]", key):
@@ -377,10 +387,17 @@ def checked(options: RequestOptions) -> RequestOptions:
     return options
 
 
+def json_of(value: Any) -> str:
+    try:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError, RecursionError) as error:
+        raise NovitoraError(
+            "A field has something in it that cannot be sent as JSON, such as itself or a set."
+        ) from error
+
+
 def body_of(call: Call) -> Union[bytes, Body, None]:
-    if call.json is None:
-        return call.body
-    return json.dumps(call.json, ensure_ascii=False, separators=(",", ":")).encode()
+    return call.body if call.json is None else json_of(call.json).encode()
 
 
 def text_of(answer: Answer) -> str:
@@ -461,9 +478,11 @@ def tries_of(
         except Broken as broken:
             if not always or tried >= tries:
                 cause = broken.__cause__ or broken
+                # No more of the address: whoever knows a link to a result has the file.
+                host = re.sub(r"^https?://([^/?#]*@)?([^/?#]*).*", r"\2", url, flags=re.IGNORECASE | re.DOTALL)
                 if isinstance(broken, Late):
-                    raise APITimeoutError("The request took too long.") from cause
-                raise APIConnectionError(f"The connection failed: {broken}") from cause
+                    raise APITimeoutError(f"{host} did not answer within {round(limit, 3):g} seconds.") from cause
+                raise APIConnectionError(f"The connection to {host} failed: {broken}") from cause
             pause = pause_before(tried)
         else:
             status = answer.status

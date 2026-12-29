@@ -27,7 +27,7 @@ from urllib.parse import unquote
 
 import anyio.to_thread
 
-from ._errors import APIConnectionError, APIError, NovitoraError
+from ._errors import APIConnectionError, APIError, NovitoraError, about_file
 from ._steps import (
     TRIES,
     Answer,
@@ -77,6 +77,8 @@ def place_of(
     """Where the bytes are: the link, or the API itself when there is none. And what the API knows of the file, when it
     is a single one: nobody knows the name and the size of a ZIP before it comes."""
     thing: Any = source
+    if not isinstance(cast(object, source), str) and not (isinstance(cast(object, source), Mapping) and "id" in source):
+        raise NovitoraError("download() takes a job, a batch or a file, or the id of one.")
     if isinstance(source, str):
         kind = {"job": "jobs", "batch": "batches"}.get(source.partition("_")[0], "files")
         thing = yield from send_json(settings, Call("GET", f"/v1/{kind}/{segment(source)}"), options)
@@ -316,6 +318,12 @@ def _make_ready(target: Path, result: _Facts) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
 
 
+def _tell(target: Union[str, os.PathLike[str]], error: BaseException) -> None:
+    """Makes an error of the disk one of ours."""
+    if isinstance(error, OSError) and not isinstance(error, NovitoraError):
+        raise about_file(f"The result cannot be saved as {os.fspath(target)}", error) from error
+
+
 @overload
 def save(download: Download, path: Union[str, os.PathLike[str]]) -> Path: ...
 @overload
@@ -333,17 +341,21 @@ def save(
     """
     if not isinstance(download, Download):
         return _save_async(download, path)
-    target, partial = places(download.name, path)
+    target: Optional[Path] = None
+    partial: Optional[Path] = None
     try:
+        target, partial = places(download.name, path)
         _make_ready(target, download)
         with open(partial, "xb") as file:
             for chunk in download:
                 file.write(chunk)
         os.replace(partial, target)
-    except BaseException:
-        with suppress(OSError):
-            partial.unlink()
+    except BaseException as error:
+        if partial:
+            with suppress(OSError):
+                partial.unlink()
         download.close()
+        _tell(target or path, error)
         raise
     return target
 
@@ -352,16 +364,20 @@ async def _save_async(
     download: Union[AsyncDownload, Awaitable[AsyncDownload]], path: Union[str, os.PathLike[str]]
 ) -> Path:
     result = download if isinstance(download, AsyncDownload) else await download
-    target, partial = places(result.name, path)
+    target: Optional[Path] = None
+    partial: Optional[Path] = None
     try:
+        target, partial = places(result.name, path)
         _make_ready(target, result)
         with open(partial, "xb") as file:
             async for chunk in result:
                 await anyio.to_thread.run_sync(file.write, chunk)
         os.replace(partial, target)
-    except BaseException:
-        with suppress(OSError):
-            partial.unlink()
-        await result.close()  # last: in a task that was stopped nothing after an `await` may run
+    except BaseException as error:
+        if partial:
+            with suppress(OSError):
+                partial.unlink()
+        await result.close()  # in a task that was stopped nothing after an `await` may run
+        _tell(target or path, error)
         raise
     return target

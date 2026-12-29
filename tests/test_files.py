@@ -4,24 +4,37 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import gzip
 import hashlib
 import io
+import itertools
 import json
+import os
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from email.parser import BytesParser
 from email.policy import HTTP
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set, cast
 
 import pytest
 from conftest import REAL_SLEEP, Do, Reply, Seen, Serve, failure, job
 
-from novitora import APIConnectionError, File, Novitora, NovitoraError, ServerError, from_path, save
-from novitora._files import Body
+from novitora import (
+    APIConnectionError,
+    AsyncNovitora,
+    File,
+    Novitora,
+    NovitoraError,
+    ServerError,
+    from_path,
+    save,
+)
+from novitora._files import CHUNK, Body, open_file
 from novitora._runners import Clock, Gate, Stream
 from novitora._steps import Late
 
@@ -51,9 +64,124 @@ def test_a_folder_is_no_file(serve: Serve, do: Do, tmp_path: Path) -> None:
     server = serve(lambda _, reply, count: reply.json(201, job("succeeded")))
     with pytest.raises(NovitoraError, match="is not a file"):
         do(server, lambda client: client.run("convert", {"file": from_path(tmp_path), "to": "pdf"}))
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(FileNotFoundError) as caught:
         do(server, lambda client: client.run("convert", {"file": from_path(tmp_path / "none"), "to": "pdf"}))
+    assert isinstance(caught.value, NovitoraError)
+    assert str(caught.value) == f"The file {tmp_path / 'none'} cannot be read: it is not there (ENOENT)."
+    assert (caught.value.errno, caught.value.filename) == (errno.ENOENT, str(tmp_path / "none"))
     assert server.seen == []
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="nothing is closed to this user")
+def test_a_file_that_may_not_be_read_and_a_folder_that_may_not_be_written_to(
+    serve: Serve, do: Do, tmp_path: Path
+) -> None:
+    server = serve(lambda _, reply, count: reply.send(200, b"pdf"))
+    (tmp_path / "secret.pdf").write_bytes(b"a")
+    (tmp_path / "secret.pdf").chmod(0)
+    with pytest.raises(PermissionError, match=r"secret\.pdf cannot be read") as caught:
+        do(server, lambda client: client.files.upload(from_path(tmp_path / "secret.pdf")))
+    assert isinstance(caught.value, NovitoraError)
+    assert server.seen == []
+    (tmp_path / "closed").mkdir(mode=0o500)
+    target = tmp_path / "closed" / "new" / "a.pdf"
+    done = job("succeeded", output_count=1, download_url=f"{server.url}/link")
+    with pytest.raises(PermissionError, match=r"cannot be saved as .*a\.pdf") as caught:
+        do(server, lambda client: save(client.download(done), target))
+    assert isinstance(caught.value, NovitoraError)
+
+
+@pytest.mark.parametrize("client", [Novitora, AsyncNovitora])
+def test_a_result_whose_place_cannot_even_be_looked_at_is_let_go_of(
+    serve: Serve, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, client: Any
+) -> None:
+    server = serve(lambda _, reply, count: reply.send(200, b"pdf"))
+    done = job("succeeded", output_count=1, download_url=f"{server.url}/link")
+    results: List[Any] = []
+
+    def closed(self: Path) -> bool:
+        raise PermissionError(errno.EACCES, "Permission denied", str(self))
+
+    async def in_a_loop() -> None:
+        async with AsyncNovitora(api_key="nvt_live_eu_x", base_url=server.url) as novitora:
+            results.append(await novitora.download(done))
+            await save(results[0], tmp_path / "a.pdf")
+
+    monkeypatch.setattr(Path, "is_dir", closed)
+    with pytest.raises(PermissionError, match=r"cannot be saved as .*a\.pdf") as caught:
+        if client is AsyncNovitora:
+            asyncio.run(in_a_loop())
+        else:
+            with Novitora(api_key="nvt_live_eu_x", base_url=server.url) as novitora:
+                results.append(novitora.download(done))
+                save(results[0], tmp_path / "a.pdf")
+    assert isinstance(caught.value, NovitoraError)
+    assert results[0]._reading.answer.response.is_closed
+
+
+def test_a_file_is_closed_before_its_last_bytes_go(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "a").write_bytes(b"a" * (CHUNK + 1))
+    files: List[Any] = []
+
+    def noted(*given: Any) -> Any:
+        files.append(open(*given))  # noqa: SIM115
+        return files[-1]
+
+    monkeypatch.setattr("novitora._files.open", noted, raising=False)
+    source = open_file(from_path(tmp_path / "a"), "file").source
+    assert [(len(chunk), files[0].closed) for chunk in source.read(0, CHUNK + 1)] == [(CHUNK, False), (1, True)]
+
+
+@pytest.mark.parametrize("times", [2, 3])
+def test_too_many_open_files_are_waited_out_like_a_broken_connection(
+    serve: Serve, do: Do, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, times: int
+) -> None:
+    server = serve(lambda _, reply, count: reply.json(201, job("succeeded")))
+    (tmp_path / "a.pdf").write_bytes(b"pdf")
+    refused: List[int] = []
+
+    def crowded(*given: Any) -> Any:
+        if len(refused) < times:
+            refused.append(1)
+            raise OSError(errno.EMFILE, "Too many open files", str(given[0]))
+        return cast(Any, open)(*given)
+
+    monkeypatch.setattr("novitora._files.open", crowded, raising=False)
+
+    def work(client: Any) -> Any:
+        return client.run("convert", {"file": from_path(tmp_path / "a.pdf"), "to": "pdf"})
+
+    if times == 2:
+        assert do(server, work)["id"] == "job_1"
+    else:
+        with pytest.raises(APIConnectionError, match="too many files open"):
+            do(server, work)
+
+
+def test_reading_a_slow_stream_does_not_stop_the_event_loop(serve: Serve) -> None:
+    server = serve(lambda _, reply, count: reply.json(201, job("succeeded")))
+    ticks: List[float] = []
+
+    class Slow(OnlyReads):
+        def read(self) -> bytes:
+            REAL_SLEEP(0.5)
+            return b"pdf"
+
+    async def tick() -> None:
+        while True:
+            ticks.append(time.monotonic())
+            await asyncio.sleep(0.01)
+
+    async def main() -> None:
+        async with AsyncNovitora(api_key="nvt_live_eu_x", base_url=server.url) as client:
+            beside = asyncio.create_task(tick())
+            slow = cast(Any, Slow)
+            await client.run("convert", {"file": slow(), "to": "pdf"})
+            await client.files.upload(slow())
+            beside.cancel()
+
+    asyncio.run(main())
+    assert max(after - before for before, after in itertools.pairwise(ticks)) < 0.4
 
 
 class OnlyReads:

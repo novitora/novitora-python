@@ -33,6 +33,7 @@ from novitora import (
     Novitora,
     NovitoraError,
     PaymentRequiredError,
+    from_path,
 )
 from novitora._runners import plainly
 from novitora._steps import Broken, Late
@@ -220,6 +221,15 @@ def test_errors_can_be_copied_and_sent_to_another_process(serve: Serve) -> None:
             assert (other.message, vars(other)) == (str(error), vars(error))
 
 
+def test_an_error_about_a_file_can_be_sent_to_another_process_too(tmp_path: Path) -> None:
+    with Novitora(api_key=KEY) as client, pytest.raises(FileNotFoundError) as caught:
+        client.run("convert", {"file": from_path(tmp_path / "none"), "to": "pdf"})
+    for other in (pickle.loads(pickle.dumps(caught.value)), copy.copy(caught.value)):  # noqa: S301
+        assert type(other) is type(caught.value)
+        assert (str(other), vars(other)) == (str(caught.value), vars(caught.value))
+        assert (other.errno, other.filename) == (caught.value.errno, caught.value.filename)
+
+
 def all_that_led_to(error: BaseException) -> List[BaseException]:
     """The error itself comes first."""
     found = [error]
@@ -359,6 +369,25 @@ def test_a_proxy_that_cannot_be_used_is_said_at_once(monkeypatch: pytest.MonkeyP
         # Many systems name networks here, also in the new notation.
         monkeypatch.setenv("NO_PROXY", "localhost,10.0.0.0/8,fd00::/8,.internal")
         client(api_key=KEY)
+
+
+@pytest.mark.parametrize("content", [None, "no certificate"])
+def test_a_setting_for_certificates_that_leads_nowhere_is_named(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, content: Optional[str]
+) -> None:
+    if content:
+        (tmp_path / "ca.pem").write_text(content)
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "ca.pem"))
+    for client in (Novitora, AsyncNovitora):
+        with pytest.raises(NovitoraError, match=r"SSL_CERT_FILE names .*ca\.pem") as caught:
+            client(api_key=KEY)
+        assert isinstance(caught.value, OSError)
+        assert ("X509" if content else "ENOENT") in str(caught.value)
+
+
+def test_an_empty_proxy_is_not_said_to_come_from_the_system() -> None:
+    with pytest.raises(NovitoraError, match="The address of the proxy cannot be used"):
+        Novitora(api_key=KEY, proxy="")
 
 
 def test_everything_goes_through_a_proxy_that_the_caller_names(serve: Serve, do: Do) -> None:

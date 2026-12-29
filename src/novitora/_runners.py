@@ -436,6 +436,7 @@ class Runner:
         http = self.open().http
         with plainly():
             response = http.send(request_of(http, step, clock), stream=True, follow_redirects=False)
+            step.is_answered = True
             response.stream = Arriving(response, clock)
             headers = dict(response.headers)
             if step.stream and response.is_success:
@@ -568,6 +569,7 @@ class AsyncRunner:
         http = self.open().http
         with plainly():
             response = await http.send(request_of(http, step, clock), stream=True, follow_redirects=False)
+            step.is_answered = True
             response.stream = Arriving(response, clock)
             headers = dict(response.headers)
             if step.stream and response.is_success:

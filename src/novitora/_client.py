@@ -197,6 +197,20 @@ def wait_flow(
     options: RequestOptions,
 ) -> Flow[Any]:
     """Waits until it has ended, or until the caller's time is over, and gives it as it is then."""
+    asking = ask_until(settings, kind, thing, until, on_update, options)
+    if isinstance(thing, Mapping) and "status" in thing and (has_ended(thing) or until <= monotonic()):
+        return (yield from asking)  # nothing to ask, so this is no call
+    return (yield from settings.calls.follow("wait", asking))
+
+
+def ask_until(
+    settings: Settings,
+    kind: Literal["job", "batch"],
+    thing: Union[Mapping[str, Any], str],
+    until: float,
+    on_update: Update,
+    options: RequestOptions,
+) -> Flow[Any]:
     if not isinstance(cast(object, thing), str) and not (isinstance(cast(object, thing), Mapping) and "id" in thing):
         raise NovitoraError(f"wait() takes a {kind}, or its id.")
     known: Optional[Mapping[str, Any]] = None if isinstance(thing, str) or "status" not in thing else thing
@@ -215,7 +229,8 @@ def wait_flow(
             # A second less than what is left, so that the answer is here before the time is over.
             hold = max(0, int(min(HOLD, left - 1))) if holds else 0
             limit = min(hold + GRACE, left)
-            call = Call("GET", path, query={"wait": hold} if hold else {})
+            query = {"wait": hold} if hold else {}
+            call = Call("GET", path, query=query, attempt=failed + 1, is_step=True)
             # Sent once: the repeats are counted here. A job that nobody has read yet is read once in any case.
             once: RequestOptions = {
                 **own,
@@ -443,6 +458,7 @@ class Novitora:
         retries: bool = True,
         headers: Optional[Mapping[str, str]] = None,
         user_agent: Optional[str] = None,
+        telemetry: bool = True,
         proxy: Optional[str] = None,
         ssl_context: Optional[ssl.SSLContext] = None,
     ) -> None:
@@ -455,12 +471,14 @@ class Novitora:
         :param retries: ``False`` never sends a request twice. Three tries in all when left out.
         :param headers: Headers for every request to the API.
         :param user_agent: Your product's name and version, such as ``my-plugin/1.2.0``.
+        :param telemetry: ``False``: requests no longer say how the ones before them ended. The README names all that
+            they say otherwise.
         :param proxy: A proxy's address, such as ``http://proxy.example.com:8080``. When left out, the one that the
             system names (``HTTPS_PROXY``, ``NO_PROXY``). ``socks5://`` needs ``pip install "novitora[socks]"``.
         :param ssl_context: Your own ``ssl.SSLContext``, for a client certificate or other authorities. When left out,
             the system's certificates count, or those that ``SSL_CERT_FILE`` names.
         """
-        self._settings = Settings(api_key, base_url, timeout, retries, headers, user_agent)
+        self._settings = Settings(api_key, base_url, timeout, retries, headers, user_agent, telemetry)
         client = Runner(self._settings, proxy, ssl_context)
         self._client = client
         self.account = Account(client)
@@ -575,6 +593,7 @@ class AsyncNovitora:
         retries: bool = True,
         headers: Optional[Mapping[str, str]] = None,
         user_agent: Optional[str] = None,
+        telemetry: bool = True,
         proxy: Optional[str] = None,
         ssl_context: Optional[ssl.SSLContext] = None,
     ) -> None:
@@ -587,12 +606,14 @@ class AsyncNovitora:
         :param retries: ``False`` never sends a request twice. Three tries in all when left out.
         :param headers: Headers for every request to the API.
         :param user_agent: Your product's name and version, such as ``my-plugin/1.2.0``.
+        :param telemetry: ``False``: requests no longer say how the ones before them ended. The README names all that
+            they say otherwise.
         :param proxy: A proxy's address, such as ``http://proxy.example.com:8080``. When left out, the one that the
             system names (``HTTPS_PROXY``, ``NO_PROXY``). ``socks5://`` needs ``pip install "novitora[socks]"``.
         :param ssl_context: Your own ``ssl.SSLContext``, for a client certificate or other authorities. When left out,
             the system's certificates count, or those that ``SSL_CERT_FILE`` names.
         """
-        self._settings = Settings(api_key, base_url, timeout, retries, headers, user_agent)
+        self._settings = Settings(api_key, base_url, timeout, retries, headers, user_agent, telemetry)
         client = AsyncRunner(self._settings, proxy, ssl_context)
         self._client = client
         self.account = AsyncAccount(client)

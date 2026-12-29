@@ -73,7 +73,7 @@ from novitora._steps import (
     warned,
 )
 
-SETTINGS = Settings("nvt_live_eu_x", "https://api.test", None, True, None, None)
+SETTINGS = Settings("nvt_live_eu_x", "https://api.test", None, True, None, None, True)
 
 
 def go(flow: Flow[Any], answers: Callable[[Send], Answer]) -> Any:
@@ -650,7 +650,7 @@ class TestClients:
 
     def test_a_closed_client_leaves_no_connection(self, serve: Serve) -> None:
         server = serve(lambda seen, reply, _: reply.json(200, {}))
-        runner = runners.Runner(Settings("nvt_live_eu_x", server.url, None, True, None, None), None, None)
+        runner = runners.Runner(Settings("nvt_live_eu_x", server.url, None, True, None, None, True), None, None)
         http = runner.open().http
         assert runner.open().http is http
         assert runner.json(Call("GET", "/a"), {}) == {}

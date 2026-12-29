@@ -33,6 +33,7 @@ import anyio.to_thread
 
 from ._clean import safe_name
 from ._errors import APIConnectionError, APIError, NovitoraError, about_file
+from ._last_calls import Ending
 from ._steps import (
     TRIES,
     Answer,
@@ -139,12 +140,15 @@ class Reading:
         options: RequestOptions,
         file: Optional[Mapping[str, Any]],
         thing: Mapping[str, Any],
+        end: Ending,
     ) -> None:
         self.thing = thing
         self.settings = settings
         self.call = call
         self.options = options
         self.file = file
+        self.end = end
+        """Hears how the whole download ended: with the last of its bytes, not with the first."""
         self.size: Optional[int] = file.get("size") if file else None
         self.tag: Optional[str] = None
         self.packed = False
@@ -203,6 +207,7 @@ class Reading:
         try:
             self.check(answer)
         except NovitoraError:
+            self.end("damaged")
             yield Close(answer.response)
             raise
         self.answer = answer
@@ -211,10 +216,15 @@ class Reading:
 
     def next(self) -> Flow[Optional[Bytes]]:
         try:
-            return (yield from self.next_chunk())
-        except NovitoraError as error:
-            about(self.thing, error)
+            chunk = yield from self.next_chunk()
+        except BaseException as error:
+            self.end(error)
+            if isinstance(error, NovitoraError):
+                about(self.thing, error)
             raise
+        if chunk is None:
+            self.end("ok")
+        return chunk
 
     def next_chunk(self) -> Flow[Optional[Bytes]]:
         while True:
@@ -238,6 +248,7 @@ class Reading:
             if chunk:
                 self.received += len(chunk)
                 if self.size is not None and self.received > self.size:
+                    self.end("damaged")
                     raise not_the_result(f"more than its {self.size} bytes came")
                 if self.received - self.since >= PROGRESS:
                     self.tried = 1
@@ -255,6 +266,7 @@ class Reading:
         if self.received and self.tag:
             headers = {**headers, "range": f"bytes={self.received}-", "if-range": self.tag}
         call = Call("GET", self.call.path, headers=headers, auth=self.call.auth)
+        call.is_step = True
         once = cast(RequestOptions, {**self.options, "retries": False})
         while True:
             if isinstance(cause, APIError):
@@ -267,6 +279,7 @@ class Reading:
                 raise APIConnectionError(f"The download broke off: {cause}") from cause
             yield Sleep(pause)
             self.tried += 1
+            call.attempt = self.tried
             try:
                 return (yield from send(self.settings, call, once, lambda answer: answer, stream=True))
             except (APIError, APIConnectionError) as error:
@@ -274,6 +287,15 @@ class Reading:
 
 
 def open_download(settings: Settings, source: DownloadSource, options: RequestOptions) -> Flow[Reading]:
+    end = settings.calls.begin("download")
+    try:
+        return (yield from begin_download(settings, source, options, end))
+    except BaseException as error:
+        end(error)
+        raise
+
+
+def begin_download(settings: Settings, source: DownloadSource, options: RequestOptions, end: Ending) -> Flow[Reading]:
     if not isinstance(cast(object, source), str) and not (isinstance(cast(object, source), Mapping) and "id" in source):
         raise NovitoraError("download() takes a job, a batch or a file, or the id of one.")
     # Until it was read, only its id is known, and that is enough to wait for it.
@@ -282,11 +304,13 @@ def open_download(settings: Settings, source: DownloadSource, options: RequestOp
         kind = {"job": "jobs", "batch": "batches"}.get(str(thing["id"]).partition("_")[0], "files")
         # An error can name a job of which only the id is known.
         if isinstance(source, str) or (kind != "files" and "status" not in thing):
-            thing = yield from send_json(settings, Call("GET", f"/v1/{kind}/{segment(thing['id'])}"), options)
+            look = Call("GET", f"/v1/{kind}/{segment(thing['id'])}", is_step=True)
+            thing = yield from send_json(settings, look, options)
         call, file = place_of(settings, thing)
+        call.is_step = True
         # Packed bytes would have other places than those a broken download asks for again.
         call.headers = {"accept-encoding": "identity"}
-        reading = Reading(settings, call, options, file, thing)
+        reading = Reading(settings, call, options, file, thing, end)
         yield from reading.take((yield from send(settings, call, options, lambda answer: answer, stream=True)))
     except NovitoraError as error:
         about(thing, error)
@@ -333,6 +357,7 @@ class Download(_Facts):
 
     def close(self) -> None:
         """Lets go of a result that you do not read to its end."""
+        self._reading.end("stopped")
         self._reading.answer.response.close()
 
 
@@ -359,6 +384,7 @@ class AsyncDownload(_Facts):
 
     async def close(self) -> None:
         """Lets go of a result that you do not read to its end."""
+        self._reading.end("stopped")
         await self._reading.answer.response.aclose()
 
 

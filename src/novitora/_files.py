@@ -31,6 +31,7 @@ from typing import (
 
 from ._clean import one_line
 from ._errors import APIError, InvalidRequestError, NovitoraError, about_file
+from ._last_calls import ends_as
 from ._steps import (
     All,
     Broken,
@@ -256,14 +257,24 @@ def send_file(
     patient: Optional[Callable[[], bool]] = None,
 ) -> Flow[FileObject]:
     """Sends a file and gives it back as the API sees it. With the same key a repeat goes on where the first stopped."""
-    source, name = file
     own = cast(RequestOptions, {**options, "idempotency_key": key})
-    if source.size <= ONE_REQUEST:
-        call = Call("POST", "/v1/files", takes_key=True, patient=patient, **form_of([("file", file)]))
-        return (yield Gated(send_json(settings, call, own)))
+    if file.source.size <= ONE_REQUEST:
+        call = Call("POST", "/v1/files", takes_key=True, patient=patient, is_step=True, **form_of([("file", file)]))
+        return (yield Gated(settings.calls.follow("upload", send_json(settings, call, own))))
+    return (yield from settings.calls.follow("upload", send_parts(settings, file, own, options, patient)))
 
+
+def send_parts(
+    settings: Settings,
+    file: Opened,
+    own: RequestOptions,
+    options: RequestOptions,
+    patient: Optional[Callable[[], bool]],
+) -> Flow[FileObject]:
+    """Sends a big file in parts, straight to where it is stored. ``own`` are the options with the file's key."""
+    source, name = file
     start = {"name": name, "size": source.size}
-    ask = Call("POST", "/v1/files/start-upload", json=start, takes_key=True, patient=patient)
+    ask = Call("POST", "/v1/files/start-upload", json=start, takes_key=True, patient=patient, is_step=True)
     uploaded: FileObject = yield from send_json(settings, ask, own)
     # The addresses work for about an hour. On a slow line they can end before the last part went: then ask again.
     for _ in range(ROUNDS):
@@ -279,10 +290,11 @@ def send_file(
         if failures and not expired:
             raise failures[0]
         if not expired:
-            look = Call("GET", f"/v1/files/{segment(uploaded['id'])}", patient=patient)
+            look = Call("GET", f"/v1/files/{segment(uploaded['id'])}", patient=patient, is_step=True)
             return (yield from send_json(settings, look, options))
         uploaded = yield from send_json(settings, ask, own)
-    raise NovitoraError("The addresses for this upload ran out again and again: the connection is too slow.")
+    problem = NovitoraError("The addresses for this upload ran out again and again: the connection is too slow.")
+    raise ends_as("late", problem)
 
 
 def send_part(
@@ -300,7 +312,8 @@ def send_part(
     def put() -> Flow[None]:
         if not failures:
             body = Body([(source, part["offset"], part["size"])])
-            call = Call("PUT", settings.link(part["url"]), body=body, headers=headers, auth=False, patient=waits)
+            url = settings.link(part["url"])
+            call = Call("PUT", url, body=body, headers=headers, auth=False, patient=waits, is_step=True)
             # A storage takes it, whose answer has nothing for us.
             yield from send(settings, call, options, lambda answer: None)
 

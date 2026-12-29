@@ -376,6 +376,7 @@ client = Novitora(
     base_url="https://gateway.example.com/novitora",  # or NOVITORA_BASE_URL
     timeout=60,  # one request, in seconds
     retries=False,  # never send anything twice
+    telemetry=False,  # see below
     proxy="http://proxy.example.com:8080",  # or HTTPS_PROXY and NO_PROXY
 )
 ```
@@ -390,6 +391,22 @@ Make one client and keep it: several threads, event loops and forked processes c
 The library uses the proxy and the certificates of the system. `ssl_context` takes an `ssl.SSLContext` of your own, for
 a client certificate. A SOCKS proxy needs `pip install "novitora[socks]"`. A `base_url` with `http://` sends the key and
 the files unencrypted: that is for a test, or for your own network.
+
+## What a request tells us
+
+The library calls Novitora only when your program does. With a request it says:
+
+- **Who asks:** the library and its version, the version of Python, the system and the processor, as in
+  `User-Agent: novitora-python/1.9.0 (CPython/3.14.1; linux x86_64)`, and from the second try on which one it is, in
+  `Novitora-Attempt`.
+- **How your calls before it ended:** for a start, an upload, a wait or a download, and for any other call without an
+  answer, whether it went well, was refused, ran out of time, broke off, came damaged or was stopped, after how many
+  milliseconds, and the id of our answer. It stands in one header:
+  `Novitora-Last-Call: start;end=ok;ms=412;id=req_5tK2vN8qLwYb, download;end=broken;ms=5310`.
+
+So we see when a version of the library fails for its users, also where the request did not reach us. No file name,
+address, text or key is in it. It goes to the API alone, not to the addresses of uploads and results. `telemetry=False`
+switches the second part off.
 
 ## Support
 

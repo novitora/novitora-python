@@ -54,6 +54,7 @@ from ._errors import (
     quoted,
     retry_after_seconds,
 )
+from ._last_calls import Kind, LastCalls
 from ._version import __version__
 
 if TYPE_CHECKING:
@@ -122,6 +123,10 @@ class Call:
     """Seconds the API may hold the answer. They come on top of the time limit."""
     may_be_empty: bool = False
     """An answer without a body is fine. After a DELETE it always is."""
+    attempt: int = 1
+    """Which try this is, for a call whose repeats are counted outside."""
+    is_step: bool = False
+    """A step of something bigger, such as one part of an upload, that is told of as a whole (``LastCalls``)."""
 
 
 @dataclass
@@ -168,6 +173,8 @@ class Send:
     content: Union[bytes, Body, None] = field(repr=False)
     timeout: float
     stream: bool
+    is_answered: bool = False
+    """True as soon as the answer has begun."""
 
 
 @dataclass
@@ -308,6 +315,7 @@ class Settings:
         retries: bool,
         headers: Optional[Mapping[str, str]],
         user_agent: Optional[str],
+        telemetry: bool,
     ) -> None:
         # An empty `base_url` is refused below: it is a setting that is missing, and would send the key to our address.
         usual = os.environ.get("NOVITORA_BASE_URL", "").strip() or DEFAULT_BASE_URL
@@ -326,6 +334,7 @@ class Settings:
         self.retries = retries
         self.headers = lower(headers)
         self.user_agent = " ".join(filter(None, [user_agent, f"novitora-python/{__version__} ({surroundings()})"]))
+        self.calls = LastCalls(telemetry)
         api_key = os.environ.get("NOVITORA_API_KEY") if api_key is None else api_key
         self.api_key = api_key if callable(api_key) else self.checked_key(api_key)
 
@@ -470,7 +479,29 @@ def send(
     given = checked(options)
     # One key for the call as a whole, so all its tries are the same piece of work.
     key = (given.get("idempotency_key") or new_repeat_key()) if call.takes_key else None
-    return (yield from keyed(key, tries_of(settings, call, given, read, stream, key)))
+    if call.is_step:
+        return (yield from keyed(key, tries_of(settings, call, given, read, stream, key)))
+
+    request_id: Optional[str] = None
+
+    def noting(answer: Answer) -> T:
+        nonlocal request_id
+        request_id = answer.headers.get("request-id")
+        return read(answer)
+
+    end = settings.calls.begin(kind_of(call))
+    try:
+        result = yield from keyed(key, tries_of(settings, call, given, noting, stream, key))
+    except BaseException as error:
+        end(error, request_id)
+        raise
+    end("ok", request_id)
+    return result
+
+
+def kind_of(call: Call) -> Kind:
+    is_start = call.method == "POST" and re.fullmatch(r"/v1/(tools|batches)/[^/]+", call.path)
+    return "start" if is_start else "other"
 
 
 def tries_of(
@@ -499,15 +530,26 @@ def tries_of(
     tries = TRIES if settings.repeats(options) else 1
     always = call.takes_key or not call.only_refused
 
+    # Only where the key goes: no other address hears which try this is, or how the calls before it ended.
+    tells = own and call.auth
+
     began = monotonic()
     may_be_done = False  # by a try whose answer got lost
     tried = 0
+    sent = call.attempt - 1
     while True:
         tried += 1
+        sent += 1
         secret = (yield from settings.key()) if own and call.auth else None
+        body = body_of(call)  # before the next line: what cannot be sent takes nothing with it
+        told = settings.calls.take() if tells else []
+        ours = {"novitora-last-call": ", ".join(told)} if told else {}
+        if tells and sent > 1:
+            ours["novitora-attempt"] = str(min(sent, 99))
+        # A redirect is never followed: it would take the key to wherever it leads.
+        sending = Send(call.method, url, {**headers, **ours}, secret, body, limit, stream)
         try:
-            # A redirect is never followed: it would take the key to wherever it leads.
-            answer: Answer = yield Send(call.method, url, headers, secret, body_of(call), limit, stream)
+            answer: Answer = yield sending
             if secret and len(secret.text) >= 8:
                 # A server that shows what it was sent would show the key as well.
                 answer.content = answer.content.replace(secret.text.encode(), b"[API key]")
@@ -517,6 +559,9 @@ def tries_of(
                 answer.tried = tried
                 return read(answer)
         except Broken as broken:
+            # What ran out of time has most likely arrived, and nothing is told twice.
+            if not sending.is_answered and not isinstance(broken, Late):
+                settings.calls.give_back(told)
             if not always or tried >= tries:
                 cause = broken.__cause__ or broken
                 # No more of the address: whoever knows a link to a result has the file.

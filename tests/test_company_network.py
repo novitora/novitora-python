@@ -118,4 +118,6 @@ def test_sends_a_file_through_the_proxy_with_the_certificate_of_the_system(
 def test_a_certificate_that_nobody_knows_is_still_refused(network: Tuple[Path, int, List[str]]) -> None:
     done = start("sync", network[1], {})
     assert done.returncode != 0
+    assert "The connection to api.test failed" in done.stderr
+    assert "SSL_CERT_FILE" in done.stderr
     assert "certificate" in done.stderr

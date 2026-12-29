@@ -420,6 +420,49 @@ def test_a_broken_key_is_refused_and_not_shown(serve: Serve, do: Do, broken: str
     assert server.seen == []
 
 
+def test_every_slip_in_a_call_is_an_error_of_ours(serve: Serve, do: Do) -> None:
+    server = serve(lambda _, reply, count: reply.json(200, {}))
+    circle: Any = {}
+    circle["circle"] = circle
+    slips: List[Any] = [
+        ("`api_key` is a text", lambda client: client.account.get(), {"api_key": 5}),
+        ("`api_key` is a text", lambda client: client.account.get(), {"api_key": lambda: b"nvt_live_eu_hidden"}),
+        (r"wait\(\) takes a job", lambda client: client.wait(None), {}),
+        (r"wait\(\) takes a job", lambda client: client.wait({}), {}),
+        (r"download\(\) takes a job", lambda client: client.download({}), {}),
+        ("has to begin with /", lambda client: client.request("GET", None), {}),
+        ("cannot be sent as JSON", lambda client: client.start("convert", {**INPUT, "circle": circle}), {}),
+        ("cannot be sent as JSON", lambda client: client.start("convert", {**INPUT, "set": {1}}), {}),
+        ("cannot be sent as JSON", lambda client: client.start("convert", {"file": b"a", "more": [{1}]}), {}),
+        ("cannot be sent as JSON", lambda client: client.start("convert", {"file": b"a", "set": {1}}), {}),
+        ("The method is a text", lambda client: client.request(None, "/v1/jobs"), {}),
+        ("The method is a text", lambda client: client.request("", "/v1/jobs"), {}),
+    ]
+    for words, work, options in slips:
+        with pytest.raises(NovitoraError, match=words) as caught:
+            do(server, work, **options)
+        assert "hidden" not in str(caught.value)
+    assert server.seen == []
+
+
+def test_waits_for_a_job_of_which_only_the_id_is_known(serve: Serve, do: Do) -> None:
+    server = serve(lambda _, reply, count: reply.json(200, job("succeeded")))
+    assert do(server, lambda client: client.wait({"id": "job_1"}))["status"] == "succeeded"
+
+
+def test_a_broken_connection_says_to_where_and_what_to_look_at(serve: Serve, do: Do) -> None:
+    server = serve(lambda _, reply, count: REAL_SLEEP(0.5))
+    for url, words in {
+        "http://localhost:1": r"^The connection to localhost:1 failed: .*HTTPS_PROXY",
+        "http://nobody.invalid": r"^The connection to nobody\.invalid failed: .*the name",
+    }.items():
+        with pytest.raises(APIConnectionError, match=words):
+            do(server, lambda client: client.account.get(), base_url=url, retries=False)
+    with pytest.raises(APITimeoutError) as caught:
+        do(server, lambda client: client.account.get(), timeout=0.04, retries=False)
+    assert str(caught.value) == f"{server.url[7:]} did not answer within 0.04 seconds."
+
+
 def test_says_what_calls_with_the_language_and_the_system(serve: Serve, do: Do) -> None:
     server = serve(lambda _, reply, count: reply.json(200, {}))
     do(server, lambda client: client.account.get(), user_agent="my-plugin/1.2.0")

@@ -70,8 +70,10 @@ class Server:
             protocol_version = "HTTP/1.1"
 
             def handle_one_request(self) -> None:
-                with suppress(OSError):
+                try:
                     super().handle_one_request()
+                except OSError:
+                    self.close_connection = True  # or it would read a connection that was reset forever, on Windows
 
             def answer(self) -> None:
                 body = self.rfile.read(int(self.headers.get("content-length", 0)))

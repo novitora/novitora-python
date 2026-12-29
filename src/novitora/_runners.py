@@ -8,8 +8,10 @@ Nothing else knows which library sends the requests, and none of its types is pu
 
 from __future__ import annotations
 
+import errno
 import inspect
 import os
+import socket
 import ssl
 import sys
 import threading
@@ -39,7 +41,7 @@ import anyio.to_thread
 import certifi
 import httpx2
 
-from ._errors import NovitoraError
+from ._errors import NovitoraError, about_file
 from ._files import Body
 from ._steps import (
     Answer,
@@ -56,6 +58,7 @@ from ._steps import (
     Settings,
     Sleep,
     Step,
+    Work,
     send_json,
 )
 
@@ -71,7 +74,13 @@ SILENCE = 60.0
 
 def certificates() -> ssl.SSLContext:
     """The system's certificates, because many company networks open the encryption with one of their own."""
-    context = httpx2.create_ssl_context()
+    try:
+        context = httpx2.create_ssl_context()
+    except OSError as error:
+        for name in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+            if place := os.environ.get(name):
+                raise about_file(f"{name} names {place}, and no certificates can be read there", error) from error
+        raise
     # Python 3.13 began to refuse many of those, for details that no browser minds.
     context.verify_flags &= ~ssl.VERIFY_X509_STRICT
     is_chosen = os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR")
@@ -90,9 +99,10 @@ def connect(kind: Type[C], proxy: Optional[str], context: ssl.SSLContext) -> C:
         raise NovitoraError('A SOCKS proxy needs one more package: pip install "novitora[socks]".') from error
     except (ValueError, httpx2.InvalidURL):
         pass  # without the library's words: a piece of the password can stand in them
+    named = "" if proxy is not None else " in HTTPS_PROXY, HTTP_PROXY or ALL_PROXY"
     raise NovitoraError(
-        "The address of the proxy cannot be used. It begins with http://, https:// or socks5://, and in a password "
-        "%2F stands for / and %40 for @."
+        f"The address of the proxy{named} cannot be used. It begins with http://, https:// or socks5://, "
+        "and in a password %2F stands for / and %40 for @."
     )
 
 
@@ -188,6 +198,31 @@ def forget_the_way(error: Optional[BaseException], done: Set[int]) -> bool:
     return own is not None
 
 
+REFUSED = (errno.ECONNREFUSED, errno.EHOSTUNREACH, errno.ENETUNREACH, errno.ETIMEDOUT)
+REFUSED_ON_WINDOWS = (121, 1225, 1231, 1232)
+"""The same four, as an event loop hears them there: ``winerror`` has them, and ``errno`` says only 22."""
+
+
+def reason_of(error: BaseException) -> str:
+    """What went wrong with a connection, and what to look at when that is not on our side."""
+    found: List[BaseException] = [error]
+    for one in found:  # grows on the way
+        inner = [one.__cause__, one.__context__, *getattr(one, "exceptions", ())]
+        found += [other for other in inner if other is not None and other not in found]
+    text = str(error) or type(error).__name__
+    for one in found:
+        if isinstance(one, socket.gaierror):
+            return f"{text}. Check the name, and whether this machine can look names up."
+        if isinstance(one, ssl.SSLCertVerificationError):
+            return (
+                f"{text}. Your network may open the encryption: add its certificate to the system, or name its file "
+                "in SSL_CERT_FILE."
+            )
+        if isinstance(one, OSError) and (one.errno in REFUSED or getattr(one, "winerror", 0) in REFUSED_ON_WINDOWS):
+            return f"{one}. Check whether this machine may go there, and HTTPS_PROXY if your network has a proxy."
+    return text
+
+
 @contextmanager
 def plainly() -> Generator[None, None, None]:
     """Makes the library's errors our own. Others stay what they are: a file that cannot be read, or a stop from
@@ -201,7 +236,7 @@ def plainly() -> Generator[None, None, None]:
         if is_callers or not isinstance(error, (Broken, httpx2.RequestError, httpx2.InvalidURL, UnicodeError)):
             raise
         late = isinstance(error, (httpx2.TimeoutException, Late))
-        raise Late("it took too long") if late else Broken(str(error) or type(error).__name__) from error
+        raise Late("it took too long") if late else Broken(reason_of(error)) from error
 
 
 class Gate:
@@ -294,6 +329,8 @@ class Runner:
             if inspect.isawaitable(value):
                 raise NovitoraError("An `async` function for the key needs AsyncNovitora.")
             return value
+        if isinstance(step, Work):
+            return step.function()
         if isinstance(step, NextChunk):
             with plainly():
                 return next(step.chunks, None)
@@ -415,6 +452,8 @@ class AsyncRunner:
         if isinstance(step, Ask):
             value = step.function()
             return await value if inspect.isawaitable(value) else value
+        if isinstance(step, Work):
+            return await anyio.to_thread.run_sync(step.function)
         if isinstance(step, NextChunk):
             with plainly():
                 return await anext(step.chunks, None)

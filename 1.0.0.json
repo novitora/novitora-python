@@ -1,0 +1,24 @@
+{
+  "package": "novitora",
+  "version": "1.0.0",
+  "commit": "0bffc8c3763c076deb27342f77eed0e0712ca740",
+  "files": {
+    "novitora-1.0.0-py3-none-any.whl": "sha256:185a6c3816752d8902e2f83aceeac9e739808110542c86c38d1b71e11f7791b6",
+    "novitora-1.0.0.tar.gz": "sha256:6b04baf60c2151497ad565ecbd0c92d4a9598322f0a7fd87ae4ea208bb854dd0"
+  },
+  "pull_requests": {},
+  "other_commits": {
+    "0bffc8c": "the first release"
+  },
+  "new_packages": [
+    "httpx",
+    "typing-extensions"
+  ],
+  "changed_workflows": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    ".github/workflows/spec-drift.yml"
+  ],
+  "signed_at": "2026-12-29T20:03:08Z",
+  "key": "novitora-2026-1"
+}

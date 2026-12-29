@@ -248,9 +248,7 @@ class TestSending:
         warned.clear()
         lines = [record.getMessage() for record in caplog.records]
         # What is outdated, until when, and where it says what to do.
-        told = [
-            re.findall(r"(?:GET|POST) \S+|Friday|https://\S+(?=\.)", line.split(" It was sent")[0]) for line in lines
-        ]
+        told = [re.findall(r"(?:GET|POST) \S+|Friday|https://\S+(?=\.)", line) for line in lines]
         changes = "https://novitora.com/docs/api/changelog"
         assert told == [
             ["GET /v1/jobs/{id}", "Friday", changes],
@@ -677,8 +675,7 @@ class TestClients:
         monkeypatch.setattr(runners, "connect", connect)
         assert runners.Runner(SETTINGS, None, given).context is given
         assert runners.AsyncRunner(SETTINGS, None, given).context is given
-        assert used
-        assert all(one is given for one in used)
+        assert used == [given, given]
         own = runners.Runner(SETTINGS, None, None).context
         assert own is not None
         assert own is not given

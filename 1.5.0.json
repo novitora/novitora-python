@@ -1,0 +1,16 @@
+{
+  "package": "novitora",
+  "version": "1.5.0",
+  "commit": "b9b33003f7489828dce17f6598a524bf22799414",
+  "files": {
+    "novitora-1.5.0-py3-none-any.whl": "sha256:bb8428a2ac885ee76979ebd73c2129cbc7e20cb28e6660d6c76e989c07c45716",
+    "novitora-1.5.0.tar.gz": "sha256:f2e46ba0adebf593f5b000baf6193a9676c747292edcf3e7e39effbe29de63cf"
+  },
+  "pull_requests": {
+    "17": "five AI tools, and results into your own storage"
+  },
+  "new_packages": [],
+  "changed_workflows": [],
+  "signed_at": "2026-12-29T20:03:50Z",
+  "key": "novitora-2026-1"
+}

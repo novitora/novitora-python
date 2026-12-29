@@ -287,6 +287,7 @@ def any_call(method: str, path: str, query: Optional[Mapping[str, Any]], json: A
         json=json,
         takes_key=options.get("idempotency_key") is not None,
         only_refused=method.upper() not in ("GET", "PUT", "DELETE"),
+        may_be_empty=True,
     )
 
 

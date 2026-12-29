@@ -1,0 +1,17 @@
+{
+  "repository": "novitora-python",
+  "package": "novitora",
+  "version": "1.7.2",
+  "commit": "82c9f09f43b45aaff1469066de859708e564743d",
+  "files": {
+    "novitora-1.7.2-py3-none-any.whl": "sha256:6e91163fe6eab960534afe28d21516789c35079afaaba2bdaec0b001181d54f7",
+    "novitora-1.7.2.tar.gz": "sha256:8cf5531b263f9fde333d299c6e6f9f5026283dd0af6a27b3d1316b2fa17fd26c"
+  },
+  "pull_requests": {
+    "24": "a ZIP that was cut on its way is never saved as whole"
+  },
+  "new_packages": [],
+  "changed_workflows": [],
+  "signed_at": "2026-12-29T23:33:18Z",
+  "key": "novitora-2026-1"
+}

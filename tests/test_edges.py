@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import re
+import struct
 import threading
 import time
 from email.utils import formatdate
@@ -482,17 +483,18 @@ class TestResults:
             assert "authorization" in server.seen[1].headers
 
     def test_text_that_is_none(self, serve: Serve, tmp_path: Path) -> None:
-        server = serve(lambda seen, reply, _: reply.send(200, b"a\xff", {"content-type": "application/zip"}))
+        body = b"a\xff" + struct.pack("<4s12xIxx", b"PK\x05\x06", 2)
+        server = serve(lambda seen, reply, _: reply.send(200, body, {"content-type": "application/zip"}))
         two: Any = job("succeeded", outputs=[], output_count=2)
         with Novitora(api_key="nvt_live_eu_x", base_url=server.url) as client:
-            assert client.download(two).text() == "a\ufffd"
+            assert client.download(two).text().startswith("a\ufffdPK")
             result = client.download(two)
-            assert (result.name, result.is_zip, result.size) == ("result.zip", True, 2)
+            assert (result.name, result.is_zip, result.size) == ("result.zip", True, len(body))
             assert save(result, f"{tmp_path}/new/") == tmp_path / "new/result.zip"
 
         async def work() -> None:
             async with AsyncNovitora(api_key="nvt_live_eu_x", base_url=server.url) as other:
-                assert await (await other.download(two)).text() == "a\ufffd"
+                assert await (await other.download(two)).text() == body.decode(errors="replace")
                 assert await save(await other.download(two), tmp_path / "b.zip") == tmp_path / "b.zip"
                 assert await save(other.download(two), tmp_path / "c.zip") == tmp_path / "c.zip"
 

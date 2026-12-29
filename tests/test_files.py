@@ -12,6 +12,7 @@ import itertools
 import json
 import os
 import re
+import struct
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -708,6 +709,64 @@ def too_little(reply: Reply) -> None:
     reply.hang_up()
 
 
+def test_an_answer_without_a_body_is_not_saved_as_an_empty_result(serve: Serve, do: Do, tmp_path: Path) -> None:
+    server = serve(lambda _, reply, count: reply.send(204, headers={"content-length": ""}))
+    several = job("succeeded", output_count=2)
+    with pytest.raises(NovitoraError, match="not the result"):
+        do(server, lambda client: save(client.download(several), tmp_path / "a.zip"))
+    assert list(tmp_path.iterdir()) == []
+
+
+def zip_of(inside: bytes, is_big: bool = False) -> bytes:
+    """A ZIP of one file that is not packed. A big one (ZIP64) has two more records before its last."""
+    head, entry = b"PK\x03\x04".ljust(30, b"\0"), b"PK\x01\x02".ljust(46, b"\0")
+    place = 0xFFFFFFFF if is_big else len(head + inside)
+    before = len(head + inside + entry)
+    big = bytes(56) + struct.pack("<4s4xQ4x", b"PK\x06\x07", before) if is_big else b""
+    return head + inside + entry + big + struct.pack("<4s8xIIxx", b"PK\x05\x06", len(entry), place)
+
+
+@pytest.mark.parametrize("is_named", [False, True])
+def test_a_zip_is_whole_only_when_its_last_record_is_there_whatever_size_is_named(
+    serve: Serve, do: Do, tmp_path: Path, is_named: bool
+) -> None:
+    inner = zip_of(CONTENT[:1000])
+    whole = zip_of(inner)
+    now: Dict[str, Any] = {}
+
+    def answer(request: Seen, reply: Reply, count: int) -> None:
+        content, mark = now["zip"], {"etag": now["mark"]}
+        if place := re.search(r"\d+", request.headers.get("range", "")):
+            start = int(place[0])
+            reply.send(
+                206, content[start:], {**mark, "content-range": f"bytes {start}-{len(content) - 1}/{len(content)}"}
+            )
+        else:
+            # The end of the connection is the end of the answer, as with old proxies: nothing says that it was cut.
+            size = str(now["sent"]) if is_named else ""  # of what is left, by whoever cut it
+            headers = {"content-type": "application/zip", "content-length": size, "connection": "close", **mark}
+            reply.send(200, content[: now["sent"]], headers)
+            reply.hang_up()
+
+    server = serve(answer)
+    done = job("succeeded", output_count=2, outputs=[], download_url=f"{server.url}/d")
+    for one in (whole, zip_of(inner, True)):
+        now.update(zip=one, sent=len(one), mark="")
+        do(server, lambda client: save(client.download(done), tmp_path / "a.zip"))
+        assert (tmp_path / "a.zip").read_bytes() == one
+    assert len(server.seen) == 2
+    # The second place is the end of a ZIP inside, which looks like an end.
+    big = zip_of(zip_of(inner, True))
+    for one, place in ((whole, 500), (whole, 30 + len(inner)), (whole, len(whole) - 1), (big, len(big) - 68)):
+        now.update(zip=one, sent=place, mark=TAG)
+        do(server, lambda client: save(client.download(done), tmp_path / "a.zip"))
+        assert (tmp_path / "a.zip").read_bytes() == one
+        now.update(mark="")
+        with pytest.raises(APIConnectionError, match="broke off"):
+            do(server, lambda client: save(client.download(done), tmp_path / "half.zip"))
+    assert [one.name for one in tmp_path.iterdir()] == ["a.zip"]
+
+
 @pytest.mark.parametrize(("answer", "message"), [(another_length, "not the result"), (too_little, "broke off")])
 def test_bytes_that_are_not_the_result_are_not_saved(
     serve: Serve, do: Do, tmp_path: Path, answer: Callable[[Reply], None], message: str
@@ -760,7 +819,7 @@ def test_a_zip_of_several_files_is_not_saved_under_the_name_of_a_single_one(
 ) -> None:
     def answer(request: Seen, reply: Reply, count: int) -> None:
         named = {"content-disposition": 'attachment; filename="book.zip"'} if request.path == "/d" else {}
-        reply.send(200, b"PK", {"content-type": "application/zip", **named})
+        reply.send(200, zip_of(CONTENT), {"content-type": "application/zip", **named})
 
     server = serve(answer)
     several = job("succeeded", output_count=2, download_url=f"{server.url}/d")

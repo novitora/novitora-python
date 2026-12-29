@@ -118,6 +118,8 @@ class Call:
     try. False means that the others have failed, so this one stops as well."""
     hold: float = 0
     """Seconds the API may hold the answer. They come on top of the time limit."""
+    may_be_empty: bool = False
+    """An answer without a body is fine. After a DELETE it always is."""
 
 
 @dataclass
@@ -227,8 +229,9 @@ def pause_before(tried: int, headers: Optional[Mapping[str, str]] = None) -> Opt
     """Seconds until the next try, or None when the caller has to decide. ``tried`` counts from 1."""
     asked = None if headers is None else retry_after_seconds(headers)
     if asked is not None:
+        least = max(1, asked)  # "at once" would only make a storm of tries
         # A bit more by chance, never less: many callers told the same second must not all come back in it.
-        return None if asked > LONGEST_PAUSE else asked + random.random() * max(0.25, asked / 10)  # noqa: S311
+        return None if asked > LONGEST_PAUSE else least + random.random() * max(0.25, least / 10)  # noqa: S311
     return PAUSES[min(tried, len(PAUSES)) - 1] * (0.75 + random.random() / 2)  # noqa: S311
 
 
@@ -404,10 +407,11 @@ def text_of(answer: Answer) -> str:
     return answer.content.decode(errors="replace")
 
 
-def read_object(answer: Answer) -> Any:
-    """The API answers with an object, or with 204 and nothing. Anything else comes from something in between, such as
-    the sign-in page of a network, and nobody knows whether the request ever got there."""
-    if answer.status == 204:
+def read_object(answer: Answer, may_be_empty: bool = False) -> Any:
+    """The API answers with an object, or where it has nothing to say, as after a DELETE, with 204 and nothing. Anything
+    else comes from something in between, such as the sign-in page of a network, and nobody knows whether the request
+    ever got there."""
+    if answer.status == 204 and may_be_empty:
         return None
     try:
         found = json.loads(answer.content)
@@ -508,4 +512,5 @@ def tries_of(
 
 def send_json(settings: Settings, call: Call, options: RequestOptions) -> Flow[Any]:
     """A request whose answer is JSON, or nothing."""
-    return send(settings, call, options, read_object)
+    may_be_empty = call.may_be_empty or call.method == "DELETE"
+    return send(settings, call, options, lambda answer: read_object(answer, may_be_empty))

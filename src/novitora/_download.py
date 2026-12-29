@@ -8,6 +8,8 @@ from __future__ import annotations
 import os
 import re
 import secrets
+import struct
+from collections import deque
 from contextlib import suppress
 from pathlib import Path
 from typing import (
@@ -15,6 +17,7 @@ from typing import (
     Any,
     AsyncIterator,
     Awaitable,
+    Deque,
     Iterator,
     Mapping,
     Optional,
@@ -106,6 +109,30 @@ def not_the_result(why: str) -> NovitoraError:
     return NovitoraError(f"This is not the result: {why}.")
 
 
+ZIP_END = 20 + 22 + 0xFFFF
+"""The most that can stand in a ZIP behind the list of its files: two short records, with a remark."""
+
+
+def is_whole_zip(end: Bytes, length: int) -> bool:
+    """Whether a ZIP of ``length`` bytes with this ``end`` is whole. Its last record says where the list of its files
+    stands."""
+    at = len(end)
+    while (at := end.rfind(b"PK\x05\x06", 0, at)) >= 0:
+        if at + 22 > len(end):
+            continue
+        size, start, remark = struct.unpack_from("<IIH", end, at + 12)
+        if at + 22 + remark != len(end):
+            continue
+        # When the places do not fit, it is the end of a ZIP that stands inside this one.
+        place = length - len(end) + at
+        if size + start == place:
+            return True
+        # A big one (ZIP64) has two more records in between, of 56 and 20 bytes. The second says where the first is.
+        if at >= 20 and struct.unpack_from("<4s4xQ", end, at - 20) == (b"PK\x06\x07", place - 76):
+            return True
+    return False
+
+
 class Reading:
     """A download that goes on where it stopped when the connection breaks."""
 
@@ -127,9 +154,15 @@ class Reading:
         """Where the connection that is open now began."""
         self.tried = 1
         self.skip = 0
+        self.is_zip = False
+        self.last: Deque[Bytes] = deque()
+        """Pieces of a ZIP, whose end says whether it is whole."""
+        self.kept = 0
 
     def check(self, answer: Answer) -> None:
         """Looks at an answer before any of its bytes count: is it the result, or the rest of what is here already?"""
+        if answer.status == 204:
+            raise not_the_result("an empty answer came")
         headers = answer.headers
         tag = headers.get("etag")
         if self.received:
@@ -156,8 +189,12 @@ class Reading:
             raise not_the_result("a web page came instead of the files")
         if told is not None and told != self.size:
             raise not_the_result(f"{told} bytes came, and it has {self.size}")
+        self.is_zip = self.file is None and headers.get("content-type", "").lower().startswith("application/zip")
         # Without a strong mark nobody can tell whether the rest still belongs to the same file.
         self.tag = tag if tag and not tag.startswith("W/") else None
+
+    def has_end(self) -> bool:
+        return self.is_zip and not self.packed
 
     def take(self, answer: Answer) -> Flow[None]:
         try:
@@ -176,6 +213,9 @@ class Reading:
                 missing = max(self.skip, (self.size or 0) - self.received)
                 if chunk is None and missing > 0:
                     raise Broken(f"{missing} bytes are missing")
+                if chunk is None and self.has_end() and not is_whole_zip(b"".join(self.last), self.received):
+                    self.size = None  # whoever cut it named the size of what was left
+                    raise Broken("the end of the ZIP is missing")
             except Broken as cause:
                 yield Close(self.answer.response)
                 yield from self.take((yield from self.ask_again(cause)))
@@ -191,6 +231,11 @@ class Reading:
                     raise not_the_result(f"more than its {self.size} bytes came")
                 if self.received - self.since >= PROGRESS:
                     self.tried = 1
+                if self.has_end():
+                    self.last.append(chunk[-ZIP_END:])
+                    self.kept += len(self.last[-1])
+                    while self.kept - len(self.last[0]) >= ZIP_END:
+                        self.kept -= len(self.last.popleft())
                 return chunk
 
     def ask_again(self, cause: Exception) -> Flow[Answer]:
@@ -233,7 +278,7 @@ class _Facts:
         headers = reading.answer.headers
         name = reading.file.get("name") if reading.file else None
         self.content_type: Optional[str] = headers.get("content-type")
-        self.is_zip: bool = reading.file is None and (self.content_type or "").lower().startswith("application/zip")
+        self.is_zip: bool = reading.is_zip
         """True for a ZIP with all files of a job that has several, or with all results of a batch."""
         self.name: str = safe_name(
             name or name_in(headers.get("content-disposition", "")), "result.zip" if self.is_zip else "result"

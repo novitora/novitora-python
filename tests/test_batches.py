@@ -6,12 +6,13 @@ from __future__ import annotations
 import io
 import json
 import re
+import struct
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pytest
-from conftest import Do, Reply, Seen, Serve, batch, failure
+from conftest import REAL_SLEEP, Do, Reply, Seen, Serve, batch, failure
 
 from novitora import APIConnectionError, APIError, File, NovitoraError, RateLimitError, from_path, has_ended, save
 
@@ -145,6 +146,7 @@ def test_a_full_minute_is_waited_out_however_often_the_api_says_so_but_not_a_ful
 def test_a_file_that_the_api_refuses_is_named_stops_the_others_and_starts_nothing(serve: Serve, do: Do) -> None:
     def answer(request: Seen, reply: Reply, count: int) -> None:
         if text_of(request) != "bad":
+            REAL_SLEEP(0.05)  # or a busy machine takes many of them before the client hears of the bad one
             return takes(request, reply)
         return reply.json(413, failure("file_too_large"))
 
@@ -238,7 +240,7 @@ def test_an_error_leads_on_by_the_key_when_the_start_was_cut_by_the_batch_when_i
 def test_the_zip_of_a_batch_goes_on_where_it_broke_off_by_its_link_or_with_the_key(
     serve: Serve, do: Do, tmp_path: Path
 ) -> None:
-    content = bytes(i % 251 for i in range(300_000))
+    content = bytes(i % 251 for i in range(299_978)) + struct.pack("<4s12xIxx", b"PK\x05\x06", 299_978)
 
     def answer(request: Seen, reply: Reply, count: int) -> None:
         if request.path == "/v1/batches/batch_1":

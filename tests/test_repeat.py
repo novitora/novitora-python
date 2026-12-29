@@ -142,6 +142,7 @@ def test_the_pauses_are_about_1_and_4_seconds_and_never_shorter_than_the_api_ask
         assert 0.75 <= (pause_before(1) or 0) <= 1.25
         assert 3 <= (pause_before(2) or 0) <= 5
         assert (pause_before(1, {"retry-after": "7"}) or 0) >= 7
+        assert (pause_before(1, {"retry-after": "0"}) or 0) >= 1
 
 
 def test_a_time_to_come_back_is_read_by_the_clock_of_the_server_because_the_one_here_can_be_wrong() -> None:
@@ -359,6 +360,22 @@ def test_says_once_that_something_is_outdated_however_many_jobs_there_are(
         "Novitora: something in POST /v1/tools/convert is outdated and stops working on Wed, 01 Jan 2031 00:00:00 GMT. "
         "See https://novitora.com/docs/2-0-1. " + sent_by,
     ]
+
+
+def test_only_what_has_nothing_to_say_may_answer_without_a_body(serve: Serve, do: Do) -> None:
+    server = serve(lambda _, reply, count: reply.send(204, b""))
+    calls: List[Callable[[Any], Any]] = [
+        lambda client: client.start("convert", INPUT),
+        lambda client: client.jobs.get("job_1"),
+        lambda client: client.wait("job_1", max_wait=0),
+    ]
+    for call in calls:
+        with pytest.raises(APIConnectionError):
+            do(server, call)
+    before = len(server.seen)
+    do(server, lambda client: client.jobs.delete("job_1"))
+    do(server, lambda client: client.request("POST", "/v1/something-new"))
+    assert len(server.seen) == before + 2
 
 
 @pytest.mark.parametrize("page", [b"<html>Sign in to the Wi-Fi of this hotel</html>", b'"Sign in to the Wi-Fi"'])

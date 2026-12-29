@@ -1,0 +1,18 @@
+{
+  "repository": "novitora-python",
+  "package": "novitora",
+  "version": "1.7.1",
+  "commit": "c2ff8f033e2f5c8a24c344d251b9497d58299be7",
+  "files": {
+    "novitora-1.7.1-py3-none-any.whl": "sha256:e4612cf19f12e20b53a38a9dbf02b957fd1adb79779fcccd4fc1afa9750fad93",
+    "novitora-1.7.1.tar.gz": "sha256:0255ea712661142cec5efd6071429816c6451959f78995d445349bf7553ed5dd"
+  },
+  "pull_requests": {
+    "22": "tests that notice small breaks",
+    "23": "repairs for bad networks and many files"
+  },
+  "new_packages": [],
+  "changed_workflows": [],
+  "signed_at": "2026-12-29T23:21:12Z",
+  "key": "novitora-2026-1"
+}

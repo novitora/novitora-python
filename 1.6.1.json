@@ -1,0 +1,16 @@
+{
+  "package": "novitora",
+  "version": "1.6.1",
+  "commit": "a9fec908f05dfed5ae8faf07c8a33be7681e16a3",
+  "files": {
+    "novitora-1.6.1-py3-none-any.whl": "sha256:e73d9c77e7395174e54ff85c7818b8d75b9445498d23f3e35654a2c839b1e8fb",
+    "novitora-1.6.1.tar.gz": "sha256:d825ab97b4c2324dd5c4f2a9900a33fb3f8233eb58928f8b438f28b7149a3f9a"
+  },
+  "pull_requests": {
+    "20": "shorter README, no change to the code"
+  },
+  "new_packages": [],
+  "changed_workflows": [],
+  "signed_at": "2026-12-29T20:04:05Z",
+  "key": "novitora-2026-1"
+}

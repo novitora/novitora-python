@@ -467,6 +467,7 @@ def tries_of(
     always = call.takes_key or not call.only_refused
 
     began = monotonic()
+    may_be_done = False  # by a try whose answer got lost
     tried = 0
     while True:
         tried += 1
@@ -487,12 +488,13 @@ def tries_of(
                 if isinstance(broken, Late):
                     raise APITimeoutError(f"{host} did not answer within {round(limit, 3):g} seconds.") from cause
                 raise APIConnectionError(f"The connection to {host} failed: {broken}") from cause
+            may_be_done = True
             pause = pause_before(tried)
         else:
             status = answer.status
-            # The first try deleted it, and its answer got lost.
-            if status == 404 and call.method == "DELETE" and tried > 1:
+            if status == 404 and call.method == "DELETE" and may_be_done:
                 return cast(T, None)
+            may_be_done = may_be_done or is_broken(status)
             refused = did_nothing(status)
             wait = retry_after_seconds(answer.headers)
             if refused and call.patient and tries > 1 and wait is not None:

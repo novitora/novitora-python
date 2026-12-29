@@ -1,4 +1,5 @@
 {
+  "repository": "novitora-python",
   "package": "novitora",
   "version": "1.3.0",
   "commit": "d3add0a98ac04ac8f02d8c4ae5bbafc9e652e069",
@@ -11,6 +12,6 @@
   },
   "new_packages": [],
   "changed_workflows": [],
-  "signed_at": "2026-12-29T20:03:36Z",
+  "signed_at": "2026-12-29T21:12:52Z",
   "key": "novitora-2026-1"
 }

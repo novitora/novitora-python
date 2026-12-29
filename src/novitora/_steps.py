@@ -48,6 +48,7 @@ from ._errors import (
     did_nothing,
     is_broken,
     make_api_error,
+    quoted,
     retry_after_seconds,
 )
 from ._version import __version__
@@ -225,13 +226,14 @@ def segment(value: str) -> str:
     return quote(value, safe="")
 
 
-def pause_before(tried: int, headers: Optional[Mapping[str, str]] = None) -> Optional[float]:
-    """Seconds until the next try, or None when the caller has to decide. ``tried`` counts from 1."""
+def pause_before(tried: int, headers: Optional[Mapping[str, str]] = None, is_patient: bool = False) -> Optional[float]:
+    """Seconds until the next try, or None when the caller has to decide. ``tried`` counts from 1. Whoever is patient
+    looks at the whole time instead of at one pause."""
     asked = None if headers is None else retry_after_seconds(headers)
     if asked is not None:
         least = max(1, asked)  # "at once" would only make a storm of tries
         # A bit more by chance, never less: many callers told the same second must not all come back in it.
-        return None if asked > LONGEST_PAUSE else least + random.random() * max(0.25, least / 10)  # noqa: S311
+        return None if asked > LONGEST_PAUSE and not is_patient else least + random.random() * max(0.25, least / 10)  # noqa: S311
     return PAUSES[min(tried, len(PAUSES)) - 1] * (0.75 + random.random() / 2)  # noqa: S311
 
 
@@ -418,7 +420,7 @@ def read_object(answer: Answer, may_be_empty: bool = False) -> Any:
     except ValueError:
         found = None
     if not isinstance(found, dict):
-        raise Broken(f"this came instead of the API's answer: {text_of(answer)[:200] or 'nothing'}")
+        raise Broken(f"this came instead of the API's answer: {quoted(text_of(answer))}")
     return cast(Any, found)
 
 
@@ -496,11 +498,16 @@ def tries_of(
                 return cast(T, None)
             may_be_done = may_be_done or is_broken(status)
             refused = did_nothing(status)
-            wait = retry_after_seconds(answer.headers)
-            if refused and call.patient and tries > 1 and wait is not None:
-                tried = tried - 1 if monotonic() - began + wait < PATIENCE else tries
             again = refused or (is_broken(status) and always)
-            pause = pause_before(tried, answer.headers) if again and tried < tries else None
+            pause = None
+            if refused and call.patient and tries > 1 and retry_after_seconds(answer.headers) is not None:
+                pause = cast(float, pause_before(tried, answer.headers, is_patient=True))
+                if monotonic() - began + pause < PATIENCE:
+                    tried -= 1  # it counts as no try
+                else:
+                    pause = None
+            elif again and tried < tries:
+                pause = pause_before(tried, answer.headers)
             if pause is None:
                 raise make_api_error(status, read_error(answer), answer.headers)
         left = cast(float, pause)

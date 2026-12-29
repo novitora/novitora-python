@@ -144,8 +144,8 @@ class TestErrors:
             assert type(make_api_error(status, None, {})) is kind
 
     def test_without_words_of_the_api(self) -> None:
-        told = str(make_api_error(502, "x" * 300, {}))
-        assert ("502" in told, told.count("x")) == (True, 200)
+        assert str(make_api_error(502, "ab " * 100, {})).endswith("502: " + ("ab " * 67)[:200])
+        assert str(make_api_error(502, "x" * 300, {})).endswith("502: …")  # it could be a secret
         bodies: List[Any] = ["", None, [], {"error": "x"}]
         for body in bodies:
             assert str(make_api_error(502, body, {})).endswith("502")
@@ -228,7 +228,12 @@ class TestSending:
     def test_what_an_answer_can_be(self) -> None:
         assert go(send_json(SETTINGS, Call("DELETE", "/a"), {}), lambda _: Answer(204, {}, b"x")) is None
         assert read_object(said({"a": 1}, 205)) == {"a": 1}
-        for content, words in ((b"[]", r"\[\]"), (b"", "nothing"), (b"\xff<p>", "\ufffd<p>"), (b"x" * 300, "x{200}$")):
+        for content, words in (
+            (b"[]", "JSON that cannot be used$"),
+            (b"", "nothing"),
+            (b"\xff<p>", "\ufffd$"),
+            (b"ab " * 100, "(ab ){66}ab$"),
+        ):
             with pytest.raises(Broken, match=words):
                 read_object(Answer(200, {}, content))
         assert [read_error(Answer(500, {}, one)) for one in (b"[1]", b"a\xff", b"")] == [[1], "a\ufffd", None]

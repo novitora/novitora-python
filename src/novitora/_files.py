@@ -270,12 +270,15 @@ def send_file(
             return uploaded
         failures: List[Exception] = []
         missing = [part for part in upload["parts"] if not part["received"]]
-        yield All([send_part(settings, source, part, upload["headers"], options, failures) for part in missing])
+        yield All(
+            [send_part(settings, source, part, upload["headers"], options, failures, patient) for part in missing]
+        )
         expired = any(isinstance(error, APIError) and error.status == 404 for error in failures)
         if failures and not expired:
             raise failures[0]
         if not expired:
-            return (yield from send_json(settings, Call("GET", f"/v1/files/{uploaded['id']}"), options))
+            look = Call("GET", f"/v1/files/{uploaded['id']}", patient=patient)
+            return (yield from send_json(settings, look, options))
         uploaded = yield from send_json(settings, ask, own)
     raise NovitoraError("The addresses for this upload ran out again and again: the connection is too slow.")
 
@@ -287,11 +290,15 @@ def send_part(
     headers: Any,
     options: RequestOptions,
     failures: List[Exception],
+    patient: Optional[Callable[[], bool]],
 ) -> Flow[None]:
+    # What waits stops when another part failed, not only when another file did.
+    waits = None if patient is None else lambda: not failures and patient()
+
     def put() -> Flow[None]:
         if not failures:
             body = Body([(source, part["offset"], part["size"])])
-            call = Call("PUT", part["url"], body=body, headers=headers, auth=False)
+            call = Call("PUT", part["url"], body=body, headers=headers, auth=False, patient=waits)
             # A storage takes it, whose answer has nothing for us.
             yield from send(settings, call, options, lambda answer: None)
 

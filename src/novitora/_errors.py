@@ -90,6 +90,16 @@ def about_file(what: str, cause: OSError) -> FileError:
     return _file_error_again(type(cause), args, cause.filename if len(args) == 2 else None, {"words": words})
 
 
+def quoted(text: str) -> str:
+    """How an answer begins that is none of the API's, for the text of an error. A page can hold a link that opens a
+    file without a key, and broken JSON the secret of a webhook. An error ends up in a log, so it repeats neither."""
+    if re.match(r"\s*[\[{]", text):
+        return "JSON that cannot be used"
+    words = re.sub(r"(?is)<(script|style)\b.*?(</\1>|$)|<[^>]*(>|$)", " ", text[:5000])
+    said = " ".join("…" if re.search(r"[/=]|[\w-]{25}", word, re.ASCII) else word for word in words.split())
+    return said[:200] or ("a page without words" if text else "nothing")
+
+
 class APIError(NovitoraError):
     """The API answered with an error status, or with a redirect, which is never followed."""
 
@@ -115,7 +125,7 @@ class APIError(NovitoraError):
     def __init__(self, status: int, body: Any, headers: Mapping[str, str]) -> None:
         error = cast(Dict[str, Any], body).get("error") if isinstance(body, dict) else None
         detail = cast(Dict[str, Any], error) if isinstance(error, dict) else {}
-        rest = f": {body[:200]}" if isinstance(body, str) and body else ""
+        rest = f": {quoted(body)}" if isinstance(body, str) and body else ""
         super().__init__(detail.get("message") or f"The API answered {status}{rest}")
         self.status = status
         self.body = body

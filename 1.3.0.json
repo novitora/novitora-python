@@ -1,0 +1,16 @@
+{
+  "package": "novitora",
+  "version": "1.3.0",
+  "commit": "d3add0a98ac04ac8f02d8c4ae5bbafc9e652e069",
+  "files": {
+    "novitora-1.3.0-py3-none-any.whl": "sha256:4e5bb27fed25d6aacedad3e009d2892fb9116f3788dd175740d69e3303a253e6",
+    "novitora-1.3.0.tar.gz": "sha256:70fe1df028e9b6a56c3a49c9aa0e75d225d74f86658269e0e34a78cde9f60a4b"
+  },
+  "pull_requests": {
+    "13": "what remove-metadata took out of a photo"
+  },
+  "new_packages": [],
+  "changed_workflows": [],
+  "signed_at": "2026-12-29T20:03:36Z",
+  "key": "novitora-2026-1"
+}

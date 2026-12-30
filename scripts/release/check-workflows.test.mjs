@@ -67,8 +67,27 @@ test("a script that hands over gets only the version", () => {
   // biome-ignore lint/suspicious/noTemplateCurlyInString: it is what a workflow says
   assert.equal(publish("novitora-sdk-${VERSION}.tgz"), "");
   // biome-ignore lint/suspicious/noTemplateCurlyInString: it is what a workflow says
-  for (const file of ["${{github.head_ref}}", "${OTHER}.tgz", "$(id).tgz", "../x.tgz"]) assert.notEqual(publish(file), "", file);
+  for (const file of ["${{github.head_ref}}", "${OTHER}.tgz", "$(id).tgz", "../x.tgz"])
+    assert.notEqual(publish(file), "", file);
   assert.match(wrong({ steps: "      - run: |\n          npm \\\n            exec x" }), /stranger's program/);
+});
+
+test("no way to write a line hides a stranger's program", () => {
+  const block = (...lines) =>
+    wrong({ steps: ["      - run: |", ...lines.map((one) => `          ${one}`)].join("\n") });
+  for (const lines of [
+    ["npx x"],
+    ["# a comment \\", "npx x"],
+    ["npm  exec x"],
+    ["npm \\", "  exec x"],
+    ["npm\\", "  exec x"],
+    ["np\\", "x x"],
+  ]) {
+    assert.match(block(...lines), /stranger's program/, lines.join(" / "));
+    assert.notDeepEqual(checkScript("a.sh", lines.join("\n")), [], lines.join(" / "));
+  }
+  assert.deepEqual(checkScript("a.sh", "# npx x\necho a \\\n  b"), []);
+  assert.deepEqual(checkScript("a.sh", "true\nnpm \\\n  ci", { handsOver: true }).length, 2);
 });
 
 test("a package without its address on npm or its checksum is found", () => {
@@ -80,7 +99,8 @@ test("a package without its address on npm or its checksum is found", () => {
   const found = (one) =>
     checkLockFile(JSON.stringify({ packages: { "": { name: "x" }, "node_modules/a": one } })).length;
   assert.equal(found(good), 0);
-  for (const old of [{}, { dependencies: {} }, { packages: {} }]) assert.equal(checkLockFile(JSON.stringify(old)).length, 1);
+  for (const old of [{}, { dependencies: {} }, { packages: {} }])
+    assert.equal(checkLockFile(JSON.stringify(old)).length, 1);
   for (const bad of [
     { version: "1.0.0" },
     { ...good, integrity: undefined },

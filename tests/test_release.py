@@ -91,8 +91,8 @@ def test_an_old_run_that_is_started_again_puts_no_old_version_out(
 ) -> None:
     wheel = "novitora-1.8.0-py3-none-any.whl"
     (tmp_path / wheel).write_bytes(b"wheel")
-    for newer in ("1.8.1", "1.10.0", "2.0.0"):
-        there = {f"novitora-{newer}.tar.gz": "0"}
+    for newer in ("1.8.1.tar.gz", "1.10.0.tar.gz", "2.0.0-py3-none-any.whl"):
+        there = {f"novitora-{newer}": "0"}
         with pytest.raises(SystemExit):
             verify_pypi(monkeypatch, tmp_path, there).main()
         # What had gone out in part may still be completed.

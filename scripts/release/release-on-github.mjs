@@ -29,15 +29,10 @@ export async function releaseOnGitHub({ release, list, repository, commit, movin
     return (await send("GET", `${base}/git/tags/${ref.object.sha}`)).object.sha;
   };
 
-  const newer = [];
-  for (let page = 1, refs = [0]; refs.length; page++) {
-    refs = await send("GET", `${base}/git/matching-refs/tags/v?per_page=100&page=${page}`);
-    for (const { ref } of refs) {
-      const numbers = /^refs\/tags\/v(\d+)\.(\d+)\.(\d+)$/.exec(ref)?.slice(1).map(Number);
-      if (numbers && isNewer(numbers, version.split(".").map(Number))) newer.push(numbers);
-    }
-    if (refs.length < 100) break;
-  }
+  // This call knows no pages: it gives all of them at once.
+  const newer = (await send("GET", `${base}/git/matching-refs/tags/v`))
+    .map(({ ref }) => /^refs\/tags\/v(\d+)\.(\d+)\.(\d+)$/.exec(ref)?.slice(1).map(Number))
+    .filter((numbers) => numbers && isNewer(numbers, version.split(".").map(Number)));
 
   const there = await commitOf(tag);
   if (there && there !== commit) throw new Error(`${tag} is already the tag of ${there}`);

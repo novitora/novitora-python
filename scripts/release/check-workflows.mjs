@@ -129,6 +129,27 @@ const textsIn = (value) =>
     : [String(value)];
 const isMap = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/**
+ * The commands of a file with the number of their first line, without comments. One that goes on behind a backslash is
+ * one command, and comes twice: a shell joins the parts as they are, and what is set in deeper brings a space along.
+ */
+function commandsIn(text, comment) {
+  const lines = text.split("\n");
+  const commands = [];
+  for (let at = 0; at < lines.length; at++) {
+    if (comment.test(lines[at])) continue;
+    const number = at + 1;
+    const parts = [lines[at]];
+    while (parts.at(-1).endsWith("\\") && at + 1 < lines.length) {
+      parts[parts.length - 1] = parts.at(-1).slice(0, -1);
+      parts.push(lines[++at].trimStart());
+    }
+    const joined = parts.length > 1 ? [parts.join(""), parts.join(" ")] : parts;
+    for (const one of joined) commands.push({ number, command: one.trim().replace(/\s+/g, " ") });
+  }
+  return commands;
+}
+
 export function checkWorkflow(name, text, lock) {
   const wrong = [];
   const failIn = (where) => (reason) => wrong.push(`${name}${where}: ${reason}`);
@@ -152,8 +173,8 @@ export function checkWorkflow(name, text, lock) {
     }
     return value;
   };
-  for (const line of text.replace(/\\\n\s*/g, "").split("\n")) {
-    if (!/^\s*#/.test(line) && FETCHES_AND_RUNS.test(line)) fail(`"${line.trim()}" can run a stranger's program`);
+  for (const { command } of commandsIn(text, /^\s*#/)) {
+    if (FETCHES_AND_RUNS.test(command)) fail(`"${command}" can run a stranger's program`);
   }
   onlyKeys(workflow, WORKFLOW_KEYS, fail);
   const top = rightsOf(workflow.permissions, fail);
@@ -211,11 +232,10 @@ export function checkWorkflow(name, text, lock) {
 
 export function checkScript(name, text, { handsOver = false } = {}) {
   const wrong = [];
-  text.split("\n").forEach((line, index) => {
-    if (/^\s*(?:\/\/|#|\*)/.test(line)) return;
-    if (FETCHES_AND_RUNS.test(line)) wrong.push(`${name}:${index + 1}: can run a stranger's program`);
-    if (handsOver && INSTALLS.test(line)) wrong.push(`${name}:${index + 1}: installs or starts something of others`);
-  });
+  for (const { number, command } of commandsIn(text, /^\s*(?:\/\/|#|\*)/)) {
+    if (FETCHES_AND_RUNS.test(command)) wrong.push(`${name}:${number}: can run a stranger's program`);
+    if (handsOver && INSTALLS.test(command)) wrong.push(`${name}:${number}: installs or starts something of others`);
+  }
   return wrong;
 }
 

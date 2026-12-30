@@ -72,7 +72,7 @@ def on_pypi() -> dict[str, str]:
 
 def newer_than(version: str, files: Iterable[str]) -> str | None:
     """The newest version among these files, when it is newer than this one."""
-    found = (re.fullmatch(r"novitora-(\d+)\.(\d+)\.(\d+)\.tar\.gz", name) for name in files)
+    found = (re.fullmatch(r"novitora-(\d+)\.(\d+)\.(\d+)(?:\.tar\.gz|-.+\.whl)", name) for name in files)
     newest = max((tuple(int(part) for part in one.groups()) for one in found if one), default=(0,))
     return ".".join(map(str, newest)) if newest > tuple(int(part) for part in version.split(".")) else None
 

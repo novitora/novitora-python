@@ -22,7 +22,8 @@ function gitHub({ breaks, tags = {} } = {}) {
       if (missing) return undefined;
       throw new Error("404");
     };
-    if (address.includes("/git/matching-refs/")) return Object.keys(state.tags).map((one) => ({ ref: `refs/tags/${one}` }));
+    if (address.includes("/git/matching-refs/"))
+      return Object.keys(state.tags).map((one) => ({ ref: `refs/tags/${one}` }));
     const [, tag] = /\/git\/ref\/tags\/(.+)$/.exec(address) ?? [];
     if (tag) return state.tags[tag] ? { object: { type: "commit", sha: state.tags[tag] } } : none();
     if (address.includes("/releases/tags/")) {
@@ -109,7 +110,8 @@ test("an old run that is started again takes nothing back", async () => {
     assert.equal(github.state.tags.v1, newer);
     assert.equal(github.state.releases[0].make_latest, "false");
   }
-  const github = gitHub({ tags: { "v1.7.9": newer, "v2.0.0": newer, v1: newer } });
+  const many = Object.fromEntries(Array.from({ length: 250 }, (_, number) => [`v1.7.${number}`, newer]));
+  const github = gitHub({ tags: { ...many, "v2.0.0": newer, v1: newer } });
   await run(github, { movingMajorTag: true });
   assert.equal(github.state.tags.v1, commit);
   assert.equal(github.state.releases[0].make_latest, "false");

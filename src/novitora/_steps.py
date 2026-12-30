@@ -175,6 +175,10 @@ class Total:
     def left(self) -> float:
         return max(0.0, self.end - monotonic())
 
+    def is_over(self) -> bool:
+        """After a wait. Windows can end one a step of its timer, 16 ms, before its time."""
+        return self.left() < 0.03
+
     def error(self, over: TimeOver) -> APITimeoutError:
         """What the caller gets, with all that is known."""
         more = f" {over}" if str(over) else ""

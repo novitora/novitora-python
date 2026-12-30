@@ -40,6 +40,8 @@ from novitora import (
     save,
 )
 from novitora._events import Work
+from novitora._runners import Runner
+from novitora._steps import Late, Send
 from novitora.otel import open_telemetry
 
 pytestmark = pytest.mark.quiet
@@ -360,6 +362,43 @@ def test_the_end_of_max_total_is_told_as_time_and_not_as_stopped(serve: Serve, d
         "GET /v1/jobs/{id}",
         "job_1",
     )
+
+
+@pytest.mark.parametrize("what", ["request", "pause"])
+def test_a_wait_that_ends_a_little_early_is_the_end_of_max_total(
+    serve: Serve, monkeypatch: pytest.MonkeyPatch, what: str
+) -> None:
+    def early(seconds: float) -> None:
+        REAL_SLEEP(seconds - 0.01)
+
+    def send(_: Runner, step: Send, seconds: float) -> Any:
+        step.leaves()
+        early(seconds)
+        raise Late("it took too long")
+
+    if what == "request":
+        monkeypatch.setattr(Runner, "send", send)
+    else:
+        monkeypatch.setattr("novitora._runners.time.sleep", early)
+    busy = serve(lambda _, reply, count: reply.json(503, failure("busy", True), {"retry-after": "5"}))
+    events: List[NovitoraEvent] = []
+    client = Novitora(api_key=KEY, base_url=busy.url, on_event=events.append)
+    with client, pytest.raises(APITimeoutError, match="max_total"):
+        client.jobs.get("job_1", max_total=0.3)
+    assert [event["type"] for event in events] == (["call"] if what == "request" else ["retry", "call"])
+    assert len(busy.seen) == (0 if what == "request" else 1)
+
+
+def test_a_request_that_ends_long_before_max_total_is_tried_again(
+    monkeypatch: pytest.MonkeyPatch, pauses: List[float]
+) -> None:
+    def send(_: Runner, step: Send, seconds: float) -> Any:
+        raise Late("the system gave the connection up")
+
+    monkeypatch.setattr(Runner, "send", send)
+    with Novitora(api_key=KEY) as client, pytest.raises(APITimeoutError, match="did not answer"):
+        client.jobs.get("job_1", max_total=50)
+    assert len(pauses) > 0
 
 
 def test_a_request_that_max_total_did_not_let_out_is_not_told(serve: Serve, do: Do) -> None:

@@ -528,6 +528,8 @@ Tested as it is published, on:
 Questions and bugs: [GitHub issues](https://github.com/novitora/novitora-python/issues) or the
 [help page](https://novitora.com/docs/api/help). Security reports: see [SECURITY.md](SECURITY.md).
 
+How we test, release and support our packages: [how we test](https://novitora.com/docs/api/how-we-test).
+
 ## License
 
 [MIT](LICENSE) — see [NOTICE](NOTICE) for ownership and licence boundary details.

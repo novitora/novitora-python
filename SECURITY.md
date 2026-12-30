@@ -9,8 +9,8 @@ posted until it is fixed.
 
 ## Supported versions
 
-Fixes ship in the newest release of a supported major version. The newest major version is always supported. When a
-new one comes out, the one before it gets security fixes for at least 12 months, and this page names the last day.
+Fixes ship in the newest release of the newest major version. When a new major version comes out, the one before it
+gets security fixes for at least 12 months, and this page names the last day.
 
 ## Keys
 

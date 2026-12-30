@@ -586,8 +586,6 @@ def tries_of(
     headers.update(lower(call.headers))
     if call.json is not None:
         headers["content-type"] = "application/json"
-    if key is not None:
-        headers["idempotency-key"] = key
     headers["user-agent"] = settings.user_agent
     for name, value in headers.items():
         if not HEADER.fullmatch(f"{name}:{value}"):

@@ -1,0 +1,58 @@
+# The packed package in every place that places/places.json names, short on each pull request.
+# Before a release, release.yml runs the long list (macOS, Windows and big files too) against the built package.
+name: Everywhere
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-everywhere-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pack:
+    name: Pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: The package as a release makes it
+        run: scripts/release/in-container.sh 0.0.1 out/package
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: packed
+          path: out/package/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  everywhere:
+    name: Everywhere
+    needs: pack
+    uses: novitora/novitora-test-server/.github/workflows/everywhere.yml@29828e3ea93a06fb0473a34c8d3e26a61926e1cf # zizmor: ignore[stale-action-refs]
+    permissions:
+      contents: read
+    with:
+      package: python
+      artifact: packed
+      long: false
+      commit: 29828e3ea93a06fb0473a34c8d3e26a61926e1cf
+
+  every-place:
+    name: Every place
+    needs: [pack, everywhere]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every place was green
+        env:
+          PACK: ${{ needs.pack.result }}
+          EVERYWHERE: ${{ needs.everywhere.result }}
+        run: |
+          echo "pack=$PACK everywhere=$EVERYWHERE"
+          test "$PACK" = success && test "$EVERYWHERE" = success

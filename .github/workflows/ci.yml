@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           repository: novitora/novitora-test-server
-          ref: 066f496baee73e5d6dd7d4707123db3e6b9e845c
+          ref: 29828e3ea93a06fb0473a34c8d3e26a61926e1cf
           path: out/test-server
           persist-credentials: false
       - name: The package that a customer would get goes through every scenario

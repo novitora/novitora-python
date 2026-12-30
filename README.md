@@ -11,7 +11,7 @@ documents, images, audio and video from your own code. With and without `asyncio
 pip install novitora
 ```
 
-Python 3.11 or later.
+Python 3.11 or later. See [Where it runs](#where-it-runs) for the tested versions and systems.
 
 ## Start
 
@@ -509,6 +509,19 @@ The library calls Novitora only when your program does. With a request it says:
 So we see when a version of the library fails for its users, also where the request did not reach us. No file name,
 address, text or key is in it. It goes to the API alone, not to the addresses of uploads and results. `telemetry=False`
 switches the second part off.
+
+## Where it runs
+
+<!-- places -->
+
+Tested as it is published, on:
+
+- Python 3.11, 3.12, 3.13, 3.14 and 3.15 on Linux, macOS and Windows, with and without `asyncio`
+- Python 3.11 and 3.15 on Alpine Linux
+- the oldest and the newest versions of the packages it needs
+- servers on Linux that split into processes: gunicorn with preload, Celery and a pool of processes
+
+<!-- /places -->
 
 ## Support
 

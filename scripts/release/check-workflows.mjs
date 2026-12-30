@@ -200,6 +200,19 @@ export function checkWorkflow(name, text, lock) {
     }
     for (const step of steps) onlyKeys(step, STEP_KEYS, failJob);
     const rights = rightsOf(job.permissions, failJob) ?? top ?? {};
+    if (job.uses && !/^[.$]\//.test(job.uses)) {
+      const [, hash] = /^novitora\/[\w.-]+\/\.github\/workflows\/[\w.-]+\.ya?ml@([0-9a-f]{40})$/.exec(job.uses) ?? [];
+      if (!hash) failJob(`calls a workflow that is not a pinned one of ours: ${job.uses}`);
+      else if (job.with?.commit !== hash) failJob("its commit input does not match the commit behind @");
+    }
+    if (
+      name === "release.yml" &&
+      title === "hand-over" &&
+      String(job.if ?? "").includes("skipped") &&
+      !/\binputs\.trial\b/.test(String(job.if ?? ""))
+    ) {
+      failJob("accepts a skipped job without inputs.trial");
+    }
     const actions = [job, ...steps].map((one) => one?.uses).filter(Boolean);
     usesActions ||= actions.some((one) => !/^[.$]\//.test(one));
     if (!Object.values(rights).includes("write") && !Object.hasOwn(job, "environment")) continue;

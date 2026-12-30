@@ -98,13 +98,15 @@ HOLD = 25
 """Seconds the API holds an answer. Many proxies hang up after 30."""
 GRACE = 10
 """A waiting read may take this many seconds longer than it was asked to wait."""
-ENDED = ("succeeded", "failed", "canceled", "finished")
-"""The first three are the ends of a job, the last two those of a batch."""
+JOB_ENDS = ("succeeded", "failed", "canceled")
+BATCH_ENDS = ("finished", "canceled")
 
 
 def has_ended(job: Mapping[str, Any]) -> bool:
     """True when the job or the batch has ended. A state that you do not know means: not yet."""
-    return job.get("status") in ENDED
+    kind = str(job.get("id")).partition("_")[0]
+    status = job.get("status")
+    return (kind != "batch" and status in JOB_ENDS) or (kind != "job" and status in BATCH_ENDS)
 
 
 def deadline(max_wait: Optional[float]) -> float:

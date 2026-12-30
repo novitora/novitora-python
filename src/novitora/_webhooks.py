@@ -127,7 +127,8 @@ def _checked(
         raise WebhookVerificationError("The body of the call is no event.") from error
     if not isinstance(event, dict):
         raise WebhookVerificationError("The body of the call is no event.")
-    return cast(Any, event)
+    # The id that counts is the one in the header.
+    return cast(Any, {**event, "id": id})
 
 
 def header_in(headers: Mapping[str, str], name: str) -> str:

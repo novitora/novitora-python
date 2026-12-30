@@ -33,6 +33,11 @@ on:
 
 permissions: {}
 
+# Each run is a group of its own. In a shared one, a version that waits for our yes would hold back every run behind it.
+concurrency:
+  group: release-${{ github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   plan:
     name: Plan

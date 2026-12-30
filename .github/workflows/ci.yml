@@ -86,3 +86,30 @@ jobs:
           scripts/release/in-container.sh 0.0.1 out/one
           scripts/release/in-container.sh 0.0.1 out/two
           diff -r out/one out/two
+
+  shared:
+    name: Shared scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: The package as a release makes it
+        run: scripts/release/in-container.sh 0.0.1 out/package
+      # The suite that all our packages have to pass: a server that acts like the API and makes mistakes on demand. The commit
+      # stands here, so a change over there cannot turn this check green or red. A newer one comes in by a pull request.
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: novitora/novitora-test-server
+          ref: 066f496baee73e5d6dd7d4707123db3e6b9e845c
+          path: out/test-server
+          persist-credentials: false
+      - name: The package that a customer would get goes through every scenario
+        run: |
+          node out/test-server/suite/prepare.mjs --from out/package --to out/packages
+          node out/test-server/suite/start.mjs --client python,asyncio --packages "$PWD/out/packages"

@@ -264,6 +264,28 @@ def test_failed_files_and_a_canceled_batch_are_no_errors_and_the_caller_hears_ho
     assert len(server.seen) == 5  # it had ended, so nobody was asked
 
 
+def test_waits_on_in_a_state_that_only_the_other_kind_ends_in(serve: Serve, do: Do) -> None:
+    jobs = ["finished", "succeeded"]
+    batches = ["succeeded", "failed", "finished"]
+
+    def answer(request: Seen, reply: Reply, count: int) -> None:
+        is_job = request.path.startswith("/v1/jobs/")
+        reply.json(200, {"id": "job_1", "status": jobs.pop(0)} if is_job else batch(batches.pop(0)))
+
+    server = serve(answer)
+    assert do(server, lambda client: client.wait("job_1"))["status"] == "succeeded"
+    assert do(server, lambda client: client.batches.wait("batch_1"))["status"] == "finished"
+    assert len(server.seen) == 5
+    # What has no id of ours has ended in any of them.
+    others = [
+        {"status": "finished"},
+        {"status": "succeeded"},
+        {"id": 1, "status": "succeeded"},
+        {"id": None, "status": "finished"},
+    ]
+    assert [has_ended(one) for one in others] == [True] * 4
+
+
 def test_the_unfinished_batch_comes_back_when_the_callers_time_is_over(serve: Serve, do: Do) -> None:
     server = serve(lambda _, reply, count: reply.json(201, batch("running")))
     given = {"files": ["file_1"], "to": "pdf"}

@@ -851,4 +851,4 @@ class TestWebhooks:
             self.check(body)
 
     def test_text_that_no_file_could_hold(self) -> None:
-        assert self.check('{"a":"\ud800"}') == {"a": "\ud800"}
+        assert self.check('{"a":"\ud800"}')["a"] == "\ud800"

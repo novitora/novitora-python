@@ -67,6 +67,13 @@ def test_lets_in(given: Dict[str, str], options: Dict[str, Any]) -> None:
     assert verify_webhook(BODY.encode(), given, now=NOW, **options) == event
 
 
+@pytest.mark.parametrize("other", [{}, {"id": None}, {"id": ""}, {"id": "evt_2"}])
+def test_gives_the_id_of_the_header_whatever_the_body_says(other: Dict[str, Any]) -> None:
+    body = json.dumps({**other, "type": "job.succeeded", "data": {"id": "job_1"}})
+    event = verify_webhook(body, headers(v1(SECRET, body)), secret=SECRET, now=NOW)
+    assert event == {"id": ID, "type": "job.succeeded", "data": {"id": "job_1"}}
+
+
 @pytest.mark.parametrize(
     ("body", "given", "options"),
     [

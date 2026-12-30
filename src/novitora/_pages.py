@@ -28,6 +28,13 @@ class Page(TypedDict, Generic[T]):
     """Leads to the next page; None on the last one."""
 
 
+def listed(page: Any) -> Any:
+    if isinstance(page.get("data"), list):
+        return page
+    del page  # see `without_our_way`: who knows what a strange answer holds?
+    raise NovitoraError("This came instead of a list: an answer without `data`.")
+
+
 def turned(call: Call, cursor: object, seen: Set[str]) -> Call:
     if str(cursor) in seen:
         raise NovitoraError("The list leads to the same page again.")  # it would go on for ever
@@ -49,18 +56,18 @@ class Pages(Generic[T]):
         self._options = options
 
     def page(self) -> Page[T]:
-        return self._client.json(self._call, self._options)
+        return listed(self._client.json(self._call, self._options))
 
     def __iter__(self) -> Iterator[T]:
         page = self.page()
         seen: Set[str] = set()
         while True:
             yield from page["data"]
-            cursor = page["next_cursor"]
+            cursor = page.get("next_cursor")
             if not cursor:
                 return
             del page  # see `without_our_way`: an error of the next one would show its links
-            page = self._client.json(turned(self._call, cursor, seen), self._options)
+            page = listed(self._client.json(turned(self._call, cursor, seen), self._options))
 
 
 class AsyncPages(Generic[T]):
@@ -77,7 +84,7 @@ class AsyncPages(Generic[T]):
         self._options = options
 
     async def page(self) -> Page[T]:
-        return await self._client.json(self._call, self._options)
+        return listed(await self._client.json(self._call, self._options))
 
     def __await__(self) -> Generator[Any, Any, Page[T]]:
         return self.page().__await__()
@@ -89,8 +96,8 @@ class AsyncPages(Generic[T]):
             for one in page["data"]:
                 yield one
                 del one
-            cursor = page["next_cursor"]
+            cursor = page.get("next_cursor")
             if not cursor:
                 return
             del page
-            page = await self._client.json(turned(self._call, cursor, seen), self._options)
+            page = listed(await self._client.json(turned(self._call, cursor, seen), self._options))

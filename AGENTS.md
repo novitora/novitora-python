@@ -12,6 +12,10 @@
   `names.json` produce; `uv run python scripts/generate.py --fetch` downloads the live document and generates again.
 - `uv run pytest -m live tests/live` runs the live list against `NOVITORA_BASE_URL` with `NOVITORA_API_KEY`. A test key is
   enough.
+- **CI's `Shared scenarios`** takes the packed package through every scenario of
+  [`novitora-test-server`](https://github.com/novitora/novitora-test-server), at the commit that stands in
+  `.github/workflows/ci.yml`. When it is red, the repair belongs here. How to run it yourself: the README there. A newer commit comes
+  in by a pull request that changes nothing else.
 
 ## Rules
 

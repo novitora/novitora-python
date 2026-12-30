@@ -37,6 +37,9 @@
 - **Text is never a path.** `file` takes links and ids as text; a file of the disk only through `from_path()`. Otherwise
   an address from a stranger could send a server's own files.
 - **The key goes to `base_url` only,** never along a redirect, to an upload address or to a result link.
+- **Webhook handlers** know no framework, only the module of the headers for one sentence of advice. An event counts as
+  done only when the function has finished; while it runs a second copy gets a 409 and never waits. A mistake of the
+  server is a 500 with a line in its log, a false call a 400. The tests run the programs of the README.
 - **Newer than this library:** unknown tools, fields, states and codes pass through. Never add a list of formats.
 - The repository's version stays `0.0.0.dev0`; `scripts/set_version.py` sets the real one at release.
 - Build only with `scripts/build.sh` (hatchling pinned by hash in `build-constraints.txt`); `dist_check.py` installs
@@ -58,9 +61,10 @@
 
 `src/novitora/_client.py` run, start, wait, upload, download, batches · `_steps.py` requests, repeats, the key · `_runners.py` the
 two ways to run them, connections, certificates · `_files.py` what a file field takes, forms, uploads in parts · `_download.py`
-results · `_webhooks.py` the check of a call · `types.py`, `_resources.py`, `_tools.py` generated · `tests/` tests
-against a server that breaks on purpose, each with both clients · `tests/live/` the list every language runs · `scripts/release/` the
-number, the build and the parts of a release, with their tests (`node --test "scripts/release/*.test.mjs"`).
+results · `_webhooks.py` the check of a call · `_webhook_handler.py` what frameworks take · `types.py`, `_resources.py`,
+`_tools.py` generated · `tests/` tests against a server that breaks on purpose, each with both clients · `tests/live/`
+the list every language runs · `scripts/release/` the number, the build and the parts of a release, with their tests
+(`node --test "scripts/release/*.test.mjs"`).
 
 ## Ownership, Licence Boundary, and Attribution
 

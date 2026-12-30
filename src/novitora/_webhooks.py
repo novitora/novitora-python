@@ -56,10 +56,10 @@ def verify_webhook(
     """
     try:
         return _checked(body, headers, secret, public_keys, endpoint_id, tolerance, now)
-    except NovitoraError as error:
+    except Exception as error:
         found = error
     # Anybody can send a false call, and many programs log the variables of an error: here the secret would be one.
-    del secret
+    del secret, headers, body
     raise without_our_way(found)
 
 

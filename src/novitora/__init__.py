@@ -32,6 +32,7 @@ from ._files import File, FileInput, LocalFile, from_path
 from ._pages import AsyncPages, Page, Pages
 from ._steps import RequestOptions
 from ._version import __version__
+from ._webhook_handler import WebhookAnswer, WebhookStore, handle_webhook, handle_webhook_async
 from ._webhooks import verify_webhook
 
 __all__ = [
@@ -60,9 +61,13 @@ __all__ = [
     "RateLimitError",
     "RequestOptions",
     "ServerError",
+    "WebhookAnswer",
+    "WebhookStore",
     "WebhookVerificationError",
     "__version__",
     "from_path",
+    "handle_webhook",
+    "handle_webhook_async",
     "has_ended",
     "save",
     "types",

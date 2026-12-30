@@ -67,6 +67,7 @@ from ._steps import (
 
 T = TypeVar("T")
 Kind = TypeVar("Kind")
+Failed = TypeVar("Failed", bound=BaseException)
 C = TypeVar("C", httpx2.Client, httpx2.AsyncClient)
 
 OURS = __name__.partition(".")[0]
@@ -227,7 +228,7 @@ def forget_the_way(error: Optional[BaseException], done: Set[int]) -> bool:
     return own is not None
 
 
-def without_our_way(error: NovitoraError) -> NovitoraError:
+def without_our_way(error: Failed) -> Failed:
     """Takes our own part out of how an error came here, and out of what led to it. Many programs log the variables of
     an error, and ours hold the headers and the input of a call, and links that open a result. What a function of the
     caller's did stays."""

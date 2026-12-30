@@ -445,8 +445,8 @@ class Runner:
         with suppress(Exception):
             self.close()
 
-    def json(self, call: Call, options: RequestOptions) -> Any:
-        flow = send_json(self.settings, call, options)
+    def json(self, call: Call, options: RequestOptions, settings: Optional[Settings] = None) -> Any:
+        flow = send_json(settings or self.settings, call, options)
         del call, options  # see `without_our_way`
         return self.run(flow)
 
@@ -611,8 +611,8 @@ class AsyncRunner:
         if home is not None:
             await home.http.aclose()
 
-    async def json(self, call: Call, options: RequestOptions) -> Any:
-        flow = send_json(self.settings, call, options)
+    async def json(self, call: Call, options: RequestOptions, settings: Optional[Settings] = None) -> Any:
+        flow = send_json(settings or self.settings, call, options)
         del call, options
         return await self.run(flow)
 

@@ -9,9 +9,9 @@ own. ``_runners.py`` carries the steps out: once with plain calls and threads, o
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
-import logging
 import math
 import os
 import platform
@@ -54,6 +54,8 @@ from ._errors import (
     quoted,
     retry_after_seconds,
 )
+from ._events import Events, OnEvent, Watch, log
+from ._events import Work as Told
 from ._last_calls import Kind, LastCalls, ends_as
 from ._version import __version__
 
@@ -85,7 +87,6 @@ LARGEST_ANSWER = 64 * 1024 * 1024
 ADDRESS = re.compile(r"https?://(\[[^\]/]+\]|[^/?#@:\s]+)(:\d+)?(/[^?#\s]*)?", re.IGNORECASE)
 HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9a-z-]+:[\t\x20-\x7e]*")
 
-log = logging.getLogger("novitora")
 warned: Set[str] = set()
 """What was said to be outdated. Once in a program's life, however many clients it makes."""
 
@@ -131,6 +132,8 @@ class Call:
     """Which try this is, for a call whose repeats are counted outside."""
     is_step: bool = False
     """A step of something bigger, such as one part of an upload, that is told of as a whole (``LastCalls``)."""
+    watch: Optional[Watch] = field(default=None, repr=False)
+    """Of whoever repeats this request itself, and so also says when it is over."""
 
 
 @dataclass
@@ -149,6 +152,8 @@ class Answer:
 
 class TimeOver(NovitoraError):
     """The time of the whole call is over. Only inside the library: the caller gets an ``APITimeoutError``."""
+
+    told_as = "APITimeoutError"
 
     def __init__(self) -> None:
         super().__init__("")
@@ -383,6 +388,7 @@ class Settings:
         headers: Optional[Mapping[str, str]],
         user_agent: Optional[str],
         telemetry: bool,
+        on_event: Optional[OnEvent] = None,
     ) -> None:
         # An empty `base_url` is refused below: it is a setting that is missing, and would send the key to our address.
         usual = os.environ.get("NOVITORA_BASE_URL", "").strip() or DEFAULT_BASE_URL
@@ -404,6 +410,18 @@ class Settings:
         self.calls = LastCalls(telemetry)
         api_key = os.environ.get("NOVITORA_API_KEY") if api_key is None else api_key
         self.api_key = api_key if callable(api_key) else self.checked_key(api_key)
+        self.events = Events(on_event)
+        self.told: Optional[Told] = None
+        """The piece of work that these settings belong to, when somebody wants to know what happens in it."""
+
+    def begin(self) -> Settings:
+        """The settings for a call of one method, so that all requests it makes have the same number in the events."""
+        told = None if self.told else self.events.open()
+        if told is None:
+            return self
+        own = copy.copy(self)
+        own.told = told
+        return own
 
     def checked_key(self, text: object) -> Optional[Secret]:
         if text is not None and not isinstance(text, str):
@@ -548,8 +566,18 @@ def send(
         return (yield from within(given, lambda own, _: send(settings, call, own, read, stream)))
     # One key for the call as a whole, so all its tries are the same piece of work.
     key = (given.get("idempotency_key") or new_repeat_key()) if call.takes_key else None
+    watch = call.watch or Watch(settings.begin().told)
+
+    def watched(read: Callable[[Answer], T]) -> Flow[T]:
+        try:
+            return (yield from keyed(key, tries_of(settings, call, given, read, stream, key, watch)))
+        except BaseException as error:
+            if not call.watch:
+                watch.end(error=error)
+            raise
+
     if call.is_step:
-        return (yield from keyed(key, tries_of(settings, call, given, read, stream, key)))
+        return (yield from watched(read))
 
     request_id: Optional[str] = None
 
@@ -560,7 +588,7 @@ def send(
 
     end = settings.calls.begin(kind_of(call))
     try:
-        result = yield from keyed(key, tries_of(settings, call, given, noting, stream, key))
+        result = yield from watched(noting)
     except BaseException as error:
         end(error, request_id)
         raise
@@ -580,6 +608,7 @@ def tries_of(
     read: Callable[[Answer], T],
     stream: bool,
     key: Optional[str],
+    watch: Watch,
 ) -> Flow[T]:
     url, own = settings.address(call)
     headers = {**settings.headers, **lower(options.get("headers"))} if own else {}
@@ -617,6 +646,7 @@ def tries_of(
             ours["novitora-attempt"] = str(min(sent, 99))
         # A redirect is never followed: it would take the key to wherever it leads.
         sending = Send(call.method, url, {**headers, **ours}, secret, body, limit, stream)
+        watch.sent(call.method, call.path if own else "", url)
         try:
             answer: Answer = yield sending
             if secret and len(secret.text) >= 8:
@@ -626,7 +656,10 @@ def tries_of(
                 settings.warn(call, answer.headers)
             if 200 <= answer.status < 300:
                 answer.tried = tried
-                return read(answer)
+                result = read(answer)
+                if not call.watch:
+                    watch.end(answer)
+                return result
         except Broken as broken:
             # What ran out of time has most likely arrived, and nothing is told twice.
             if not sending.is_answered and not isinstance(broken, Late):
@@ -639,10 +672,12 @@ def tries_of(
                     raise APITimeoutError(f"{host} did not answer within {round(limit, 3):g} seconds.") from cause
                 raise APIConnectionError(f"The connection to {host} failed: {broken}") from cause
             may_be_done = True
-            pause = pause_before(tried)
+            pause = cast(float, pause_before(tried))
+            watch.again(broken, pause, isinstance(broken, Late))
         else:
             status = answer.status
             if status == 404 and call.method == "DELETE" and may_be_done:
+                watch.end(answer)
                 return cast(T, None)
             may_be_done = may_be_done or is_broken(status)
             refused = did_nothing(status)
@@ -656,9 +691,11 @@ def tries_of(
                     pause = None
             elif again and tried < tries:
                 pause = pause_before(tried, answer.headers)
+            problem = make_api_error(status, read_error(answer), answer.headers)
             if pause is None:
-                raise make_api_error(status, read_error(answer), answer.headers)
-        left = cast(float, pause)
+                raise problem
+            watch.again(problem, pause)
+        left = pause
         while left > 0:
             if call.patient and not call.patient():
                 raise NovitoraError("Another file could not be sent, so this one is not sent either.")

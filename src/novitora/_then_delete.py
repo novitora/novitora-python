@@ -118,6 +118,7 @@ def tell_about_others(id: str) -> None:
 def delete_saved(settings: Settings, thing: Thing, options: RequestOptions) -> Flow[None]:
     """The job with its results, and what the library sent for it. What the caller sent or named by its id stays. When
     something of the job was not saved, only what was saved goes, and one line says so."""
+    settings = settings.begin()
     id = thing["id"]
     if "counts" in thing:
         done = yield from pages(settings, "/v1/jobs", {"batch_id": id, "status": "succeeded"}, options)

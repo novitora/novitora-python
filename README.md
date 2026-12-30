@@ -494,6 +494,42 @@ The library uses the proxy and the certificates of the system. `ssl_context` tak
 a client certificate. A SOCKS proxy needs `pip install "novitora[socks]"`. A `base_url` with `http://` sends the key and
 the files unencrypted: that is for a test, or for your own network.
 
+## See what it does
+
+```python
+client = Novitora(on_event=print)
+```
+
+`on_event` gets a small dict for each thing that happens:
+
+| `type`     | When                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------- |
+| `run`      | `run()` or `batches.run()` begins or ends: `tool`, `state`, `ms`                            |
+| `call`     | A request has ended, with all its tries: `call`, `status`, `attempts`, `ms`, `request_id`   |
+| `retry`    | A try went wrong and another one follows: `reason`, `wait_ms`                               |
+| `progress` | A file of more than 20 MB is on its way to us, or a result on its way to you: `bytes`, `of` |
+| `job`      | A job or a batch has another `status`                                                       |
+
+All events of one `run()` have the same number in `run`. None has your key, a link, a file name, the value of an option
+or your `reference`, and the library sends none of them to us. New types and new fields can come, so let through what you do not
+know. When your function raises an error, the work goes on. It is a plain function also with `AsyncNovitora`, and the
+parts of a big file call it from threads. The library waits for it, so keep it short.
+
+`NOVITORA_LOG=debug` in the environment writes the same as lines to the standard error output, without a change in your
+code. With `logging` they come from `novitora`, at the level `DEBUG`. The HTTP library below has a log of its own, and at
+that level it shows the headers of each answer, where the name of a result can stand.
+
+For OpenTelemetry run `pip install "novitora[otel]"`. A `run()` becomes a span, with one for each request below it, and
+below that one for each try:
+
+```python
+from novitora.otel import open_telemetry
+
+client = Novitora(on_event=open_telemetry())
+```
+
+Writing to us about an error? `json.dumps(error_report(error))` has what we need to look for it (the version, the
+request, its id, how many tries), and nothing secret either.
 ## What a request tells us
 
 The library calls Novitora only when your program does. With a request it says:

@@ -35,6 +35,7 @@ import anyio.to_thread
 
 from ._clean import safe_name
 from ._errors import APIConnectionError, APIError, NovitoraError, about_file
+from ._events import Watch
 from ._last_calls import Ending, time_over
 from ._steps import (
     TRIES,
@@ -143,6 +144,8 @@ class Reading:
         total: Optional[Total],
         end: Ending,
     ) -> None:
+        self.watch = Watch(settings.told)
+        call.watch = self.watch
         self.settings = settings
         self.call = call
         self.options = options
@@ -225,12 +228,17 @@ class Reading:
                 chunk = yield Within(self.total, self.next_chunk())
         except BaseException as error:
             self.end(error)
+            self.watch.end(error=error)
             if isinstance(error, NovitoraError):
                 about(self.thing, error)
             raise
         if chunk is None:
             self.end("ok")
         return chunk
+
+    def tell(self, is_end: bool = False) -> None:
+        if self.settings.told:
+            self.settings.told.progress("download", self.received, self.size, is_end=is_end or None)
 
     def next_chunk(self) -> Flow[Optional[Bytes]]:
         while True:
@@ -247,6 +255,8 @@ class Reading:
                 yield from self.take((yield from self.ask_again(cause)))
                 continue
             if chunk is None:
+                self.tell(is_end=True)
+                self.watch.end(self.answer)
                 return None
             cut = min(self.skip, len(chunk))
             self.skip -= cut
@@ -263,6 +273,7 @@ class Reading:
                     self.kept += len(self.last[-1])
                     while self.kept - len(self.last[0]) >= ZIP_END:
                         self.kept -= len(self.last.popleft())
+                self.tell()
                 return chunk
 
     def ask_again(self, cause: Exception) -> Flow[Answer]:
@@ -271,7 +282,7 @@ class Reading:
         headers = self.call.headers
         if self.received and self.tag:
             headers = {**headers, "range": f"bytes={self.received}-", "if-range": self.tag}
-        call = Call("GET", self.call.path, headers=headers, auth=self.call.auth)
+        call = Call("GET", self.call.path, headers=headers, auth=self.call.auth, watch=self.watch)
         call.is_step = True
         once = cast(RequestOptions, {**self.options, "retries": False})
         while True:
@@ -283,6 +294,7 @@ class Reading:
                 if isinstance(cause, NovitoraError):
                     raise cause
                 raise APIConnectionError(f"The download broke off: {cause}") from cause
+            self.watch.again(cause, pause)
             yield Sleep(pause)
             self.tried += 1
             call.attempt = self.tried
@@ -315,6 +327,7 @@ def begin_download(settings: Settings, source: DownloadSource, options: RequestO
     # Until it was read, only its id is known, and that is enough to wait for it.
     thing: Thing = {"id": source} if isinstance(source, str) else cast(Any, source)
     wanted.set(thing)
+    settings = settings.begin()
 
     def work() -> Flow[Reading]:
         nonlocal thing
@@ -329,7 +342,12 @@ def begin_download(settings: Settings, source: DownloadSource, options: RequestO
         # Packed bytes would have other places than those a broken download asks for again.
         call.headers = {"accept-encoding": "identity"}
         reading = Reading(settings, call, own, file, thing, total, end)
-        yield from reading.take((yield from send(settings, call, own, lambda answer: answer, stream=True)))
+        try:
+            yield from reading.take((yield from send(settings, call, own, lambda answer: answer, stream=True)))
+        except BaseException as error:
+            reading.watch.end(error=error)
+            raise
+        reading.tell()
         return reading
 
     try:
@@ -406,6 +424,7 @@ class Download(_Facts):
     def close(self) -> None:
         """Lets go of a result that you do not read to its end."""
         self._reading.end("stopped")
+        self._reading.watch.end()
         self._reading.answer.response.close()
 
 
@@ -449,6 +468,7 @@ class AsyncDownload(_Facts):
     async def close(self) -> None:
         """Lets go of a result that you do not read to its end."""
         self._reading.end("stopped")
+        self._reading.watch.end()
         await self._reading.answer.response.aclose()
 
 

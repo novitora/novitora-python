@@ -27,6 +27,8 @@ class NovitoraError(Exception):
     idempotency_key: Optional[str] = None
     """The repeat key of the call that failed, yours or the one the library made. Nobody can tell whether a lost answer
     stood for a job: make the same call again with this ``idempotency_key``, and it is done and paid once."""
+    _request: Optional[Mapping[str, Any]] = None
+    """The request that failed, for ``error_report()``."""
 
     def __init__(self, *args: object) -> None:
         # Some of its words can come from somebody else: from a server, or from the name of a file.

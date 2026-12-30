@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import inspect
 import json
+import logging
+import re
 import socket
 import threading
 import time
@@ -18,7 +20,9 @@ import anyio
 import pytest
 from anyio.from_thread import start_blocking_portal
 
-from novitora import AsyncNovitora, Novitora
+from novitora import AsyncNovitora, Novitora, NovitoraEvent
+from novitora._events import Events
+from novitora.otel import open_telemetry
 
 REAL_SLEEP = time.sleep
 
@@ -116,6 +120,56 @@ def serve() -> Iterator[Serve]:
     yield start
     for server in servers:
         server.close()
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--told", action="store_true", help="with the log on and every event told to a function that raises"
+    )
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: List[pytest.Item]) -> None:
+    if config.getoption("--told"):
+        items[:] = [one for one in items if not one.get_closest_marker("quiet")]
+
+
+@pytest.fixture(autouse=True)
+def everything_on(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """With ``--told`` every test has to end as it does without it. And nothing secret may come out."""
+    if not request.config.getoption("--told"):
+        yield
+        return
+    said: List[str] = []
+    hand = open_telemetry()
+    real = Events.__init__
+
+    def tell(event: NovitoraEvent) -> None:
+        hand(event)
+        said.append(json.dumps(event))
+        raise RuntimeError("raised on purpose")
+
+    def make(self: Events, on_event: Any) -> None:
+        real(self, on_event or tell)
+        self.has_raised = True  # the one line about it is not what a test looks at
+
+    class Lines(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            if record.levelno == logging.DEBUG:
+                said.append(record.getMessage())
+
+    monkeypatch.setattr(Events, "__init__", make)
+    lines = Lines()
+    log = logging.getLogger("novitora")
+    log.addHandler(lines)
+    log.setLevel(logging.DEBUG)  # not by the environment, which the programs that a test starts would get as well
+    yield
+    log.setLevel(logging.NOTSET)
+    log.removeHandler(lines)
+    for line in said:
+        # Only a host has a dot. A link or a file name has one as well.
+        rest = re.sub(r'\bhost=\S+|"host": "[^"]+"', "", line)
+        assert re.fullmatch(r'[\w {}"=/:,-]+', rest, re.ASCII), line
+        assert not re.search("nvt_|whsec_", rest, re.IGNORECASE), line
 
 
 class Do(Protocol):

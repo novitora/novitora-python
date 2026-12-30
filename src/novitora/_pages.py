@@ -65,7 +65,8 @@ class Pages(Generic[T]):
         return listed(self._client.json(self._call, self._options))
 
     def __iter__(self) -> Iterator[T]:
-        page = self.page()
+        own = self._client.settings.begin()  # all pages are one piece of work
+        page: Page[T] = listed(self._client.json(self._call, self._options, own))
         seen: Set[str] = set()
         while True:
             yield from page["data"]
@@ -73,7 +74,7 @@ class Pages(Generic[T]):
             if not cursor:
                 return
             del page  # see `without_our_way`: an error of the next one would show its links
-            page = listed(self._client.json(turned(self._call, cursor, seen), self._options))
+            page = listed(self._client.json(turned(self._call, cursor, seen), self._options, own))
 
 
 class AsyncPages(Generic[T]):
@@ -96,7 +97,8 @@ class AsyncPages(Generic[T]):
         return self.page().__await__()
 
     async def __aiter__(self) -> AsyncIterator[T]:
-        page = await self.page()
+        own = self._client.settings.begin()
+        page: Page[T] = listed(await self._client.json(self._call, self._options, own))
         seen: Set[str] = set()
         while True:
             for one in page["data"]:
@@ -106,4 +108,4 @@ class AsyncPages(Generic[T]):
             if not cursor:
                 return
             del page
-            page = listed(await self._client.json(turned(self._call, cursor, seen), self._options))
+            page = listed(await self._client.json(turned(self._call, cursor, seen), self._options, own))

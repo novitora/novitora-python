@@ -34,6 +34,7 @@ from ._errors import (
     NovitoraError,
     retry_after_seconds,
 )
+from ._events import OnEvent, Watch
 from ._files import LocalFile, Opened, is_file, open_file, prepare_batch, prepare_input, send_file, send_stream
 from ._resources import (
     Account,
@@ -135,6 +136,7 @@ def run_flow(
 ) -> Flow[Any]:
     until = deadline(max_wait)
     check_warnings(fail_on_warnings)
+    settings = settings.begin()
     given = checked(options)
     key = given.get("idempotency_key") or new_repeat_key()
 
@@ -144,7 +146,8 @@ def run_flow(
             on_update(job)
         return (yield from wait_job_flow(settings, job, until, on_update, fail_on_warnings, own, end))
 
-    return (yield from within(given, lambda own, end: keyed(key, work(own, end))))
+    flow = within(given, lambda own, end: keyed(key, work(own, end)))
+    return (yield from (settings.told.run(tool, flow) if settings.told else flow))
 
 
 def check_warnings(chosen: object) -> None:
@@ -164,6 +167,7 @@ def start_flow(
     end: float = math.inf,
 ) -> Flow[t.Job]:
     """The answer may wait for the end of the job, as long as there is time until then and until ``end``."""
+    settings = settings.begin()
     given = checked(options)
     if not isinstance(cast(object, input), Mapping):
         raise NovitoraError("The second value is a dict with the tool's fields.")
@@ -177,6 +181,8 @@ def start_flow(
         call = Call("POST", path, query={"wait": hold} if hold else {}, hold=hold, takes_key=True, **content)
         job = yield from send_json(settings, call, {**own, "idempotency_key": key})
         remember(job.get("id"), sent)
+        if settings.told:
+            settings.told.status(job)
         return job
 
     return (yield from within(given, lambda own, own_end: keyed(key, work(own, own_end))))
@@ -214,6 +220,7 @@ def run_batch_flow(
     options: RequestOptions,
 ) -> Flow[Any]:
     until = deadline(max_wait)
+    settings = settings.begin()
     given = checked(options)
     key = given.get("idempotency_key") or new_repeat_key()
 
@@ -223,10 +230,12 @@ def run_batch_flow(
             on_update(batch)
         return (yield from wait_flow(settings, "batch", batch, until, on_update, own, end))
 
-    return (yield from within(given, lambda own, end: keyed(key, work(own, end))))
+    flow = within(given, lambda own, end: keyed(key, work(own, end)))
+    return (yield from (settings.told.run(tool, flow) if settings.told else flow))
 
 
 def start_batch_flow(settings: Settings, tool: str, input: Mapping[str, Any], options: RequestOptions) -> Flow[t.Batch]:
+    settings = settings.begin()
     given = checked(options)
     if not isinstance(cast(object, input), Mapping):
         raise NovitoraError("The second value is a dict with `files` and the tool's options, or with `jobs`.")
@@ -238,6 +247,8 @@ def start_batch_flow(settings: Settings, tool: str, input: Mapping[str, Any], op
         call = Call("POST", path, json=fields, takes_key=True, patient=lambda: True)
         batch = yield from send_json(settings, call, {**own, "idempotency_key": key})
         remember(batch.get("id"), sent)
+        if settings.told:
+            settings.told.status(batch)
         return batch
 
     return (yield from within(given, lambda own, _: keyed(key, work(own))))
@@ -280,6 +291,9 @@ def ask_until(
     id = thing if isinstance(thing, str) else thing["id"]
     path = f"/v1/{'jobs' if kind == 'job' else 'batches'}/{segment(id)}"
     own = checked(options)
+    settings = settings.begin()
+    watch: Optional[Watch] = None
+    failure: Optional[Exception] = None
     heard = monotonic()
     failed = 0
     holds = True
@@ -293,7 +307,8 @@ def ask_until(
             hold = max(0, int(min(HOLD, left - 1, end - asked - 1))) if holds else 0
             limit = min(hold + GRACE, left)
             query = {"wait": hold} if hold else {}
-            call = Call("GET", path, query=query, attempt=failed + 1, is_step=True)
+            watch = watch or Watch(settings.told)
+            call = Call("GET", path, query=query, attempt=failed + 1, is_step=True, watch=watch)
             # Sent once: the repeats are counted here. A job that nobody has read yet is read once in any case.
             once: RequestOptions = {
                 **own,
@@ -301,10 +316,13 @@ def ask_until(
                 "timeout": max(limit, GRACE) if known is None else limit,
             }
             try:
-                known, pause = yield from send(settings, call, once, read_thing)
+                known, pause, answered = yield from send(settings, call, once, read_thing)
+                watch.end(answered)
+                watch = None
             except (APIError, APIConnectionError) as error:
                 # The time that ran out is the caller's, so this is no break: also not where a break is an error.
                 if known is not None and limit == left and isinstance(error, APITimeoutError):
+                    watch.end(error=error)
                     return known
                 answer = error if isinstance(error, APIError) else None
                 if (answer and not answer.retryable) or not settings.repeats(own):
@@ -320,9 +338,17 @@ def ask_until(
                 is_open = until == math.inf
                 if (is_open or known is None) and monotonic() + pause >= (heard + PATIENCE if is_open else until):
                     raise
+                failure = error
+                if monotonic() + pause < until:
+                    watch.again(error, pause)
+                else:
+                    watch.end(error=error)  # there is no next try
+                    watch = None
             else:
                 heard = monotonic()
                 failed = 0
+                if settings.told:
+                    settings.told.status(known)
                 if on_update:
                     on_update(known)
                 if has_ended(known):
@@ -330,16 +356,21 @@ def ask_until(
                 # Also a server that answers at once and names no pause is not asked more than once a second.
                 pause = max(pause, 1 - (monotonic() - asked), 0)
             yield Sleep(min(pause, max(0, until - monotonic()), LONGEST_TIMEOUT))
-    except NovitoraError as error:
+    except BaseException as error:
+        if watch:
+            watch.end(error=error)
         # So that whoever catches it can wait on.
-        if getattr(error, kind) is None:
+        if isinstance(error, NovitoraError) and getattr(error, kind) is None:
             setattr(error, kind, known or {"id": id})  # not read yet, but it is there and paid
         raise
+    finally:
+        if watch:
+            watch.end(error=failure)  # the caller's time was over
     return known
 
 
-def read_thing(answer: Answer) -> Tuple[Mapping[str, Any], float]:
-    return read_object(answer), min(retry_after_seconds(answer.headers) or 0, LONGEST_PAUSE)
+def read_thing(answer: Answer) -> Tuple[Mapping[str, Any], float, Answer]:
+    return read_object(answer), min(retry_after_seconds(answer.headers) or 0, LONGEST_PAUSE), answer
 
 
 def upload_flow(settings: Settings, file: LocalFile, options: RequestOptions) -> Flow[Any]:
@@ -359,6 +390,7 @@ def upload_flow(settings: Settings, file: LocalFile, options: RequestOptions) ->
 
 
 def add_font_flow(settings: Settings, input: Mapping[str, Any], options: RequestOptions) -> Flow[t.Font]:
+    settings = settings.begin()
     given = checked(options)
     key = given.get("idempotency_key") or new_repeat_key()
 
@@ -529,6 +561,7 @@ class Novitora:
         headers: Optional[Mapping[str, str]] = None,
         user_agent: Optional[str] = None,
         telemetry: bool = True,
+        on_event: Optional[OnEvent] = None,
         proxy: Optional[str] = None,
         ssl_context: Optional[ssl.SSLContext] = None,
     ) -> None:
@@ -543,12 +576,16 @@ class Novitora:
         :param user_agent: Your product's name and version, such as ``my-plugin/1.2.0``.
         :param telemetry: ``False``: requests no longer say how the ones before them ended. The README names all that
             they say otherwise.
+        :param on_event: Called with everything the library does: requests, repeats, progress, a job's status. What it
+            raises changes nothing. The parts of a big file go in threads, and call it from those.
+            ``NOVITORA_LOG=debug`` in the environment writes the same as lines, and so does ``logging`` for ``novitora``
+            at the level ``DEBUG``.
         :param proxy: A proxy's address, such as ``http://proxy.example.com:8080``. When left out, the one that the
             system names (``HTTPS_PROXY``, ``NO_PROXY``). ``socks5://`` needs ``pip install "novitora[socks]"``.
         :param ssl_context: Your own ``ssl.SSLContext``, for a client certificate or other authorities. When left out,
             the system's certificates count, or those that ``SSL_CERT_FILE`` names.
         """
-        self._settings = Settings(api_key, base_url, timeout, retries, headers, user_agent, telemetry)
+        self._settings = Settings(api_key, base_url, timeout, retries, headers, user_agent, telemetry, on_event)
         client = Runner(self._settings, proxy, ssl_context)
         self._client = client
         self.account = Account(client)
@@ -680,6 +717,7 @@ class AsyncNovitora:
         headers: Optional[Mapping[str, str]] = None,
         user_agent: Optional[str] = None,
         telemetry: bool = True,
+        on_event: Optional[OnEvent] = None,
         proxy: Optional[str] = None,
         ssl_context: Optional[ssl.SSLContext] = None,
     ) -> None:
@@ -694,12 +732,15 @@ class AsyncNovitora:
         :param user_agent: Your product's name and version, such as ``my-plugin/1.2.0``.
         :param telemetry: ``False``: requests no longer say how the ones before them ended. The README names all that
             they say otherwise.
+        :param on_event: Called with everything the library does: requests, repeats, progress, a job's status. What it
+            raises changes nothing. It is a plain function, not an ``async`` one. ``NOVITORA_LOG=debug`` in the
+            environment writes the same as lines, and so does ``logging`` for ``novitora`` at the level ``DEBUG``.
         :param proxy: A proxy's address, such as ``http://proxy.example.com:8080``. When left out, the one that the
             system names (``HTTPS_PROXY``, ``NO_PROXY``). ``socks5://`` needs ``pip install "novitora[socks]"``.
         :param ssl_context: Your own ``ssl.SSLContext``, for a client certificate or other authorities. When left out,
             the system's certificates count, or those that ``SSL_CERT_FILE`` names.
         """
-        self._settings = Settings(api_key, base_url, timeout, retries, headers, user_agent, telemetry)
+        self._settings = Settings(api_key, base_url, timeout, retries, headers, user_agent, telemetry, on_event)
         client = AsyncRunner(self._settings, proxy, ssl_context)
         self._client = client
         self.account = AsyncAccount(client)

@@ -106,14 +106,14 @@ jobs:
     name: Everywhere
     needs: [plan, build]
     if: needs.plan.outputs.version != '' && inputs.broken != 'cannot-be-imported'
-    uses: novitora/novitora-test-server/.github/workflows/everywhere.yml@29828e3ea93a06fb0473a34c8d3e26a61926e1cf # zizmor: ignore[stale-action-refs]
+    uses: novitora/novitora-test-server/.github/workflows/everywhere.yml@fd6019366bb11eda896957099a4b1470bc647b79 # zizmor: ignore[stale-action-refs]
     permissions:
       contents: read
     with:
       package: python
       artifact: package
       long: true
-      commit: 29828e3ea93a06fb0473a34c8d3e26a61926e1cf
+      commit: fd6019366bb11eda896957099a4b1470bc647b79
 
   hand-over:
     name: Hand over ${{ needs.plan.outputs.version }}

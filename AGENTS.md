@@ -31,6 +31,14 @@
   on for five minutes or `max_wait`. What a batch sends is `patient`: a `Retry-After` counts as no try there.
 - **A batch is JSON only,** so its files are sent first, a few at a time. What is wrong with a file fails only its own job:
   never make it an exception, and an empty file goes inside the call because the API refuses it on its own.
+- **Streams:** the size of the parts of a file follows from its size alone and never changes (`part_size_of`): a repeat with
+  the same key has to ask for the same parts. At most `HELD` bytes wait in memory, and a part stays there until the
+  store has it. The end of a stream is checked before its last part goes, so a wrong `size` never completes a file.
+- **One limit for a whole call:** `max_total` ends whatever the call is doing, reading from a stream too. A new place that
+  waits for something has to end with it: `Total` and the step `Within` in
+  `_steps.py`.
+- **Deleting:** `then_delete` deletes only after the file is whole and on the disk (`fsync` of it and its folder), and only
+  what this library sent. When in doubt it deletes nothing and says so.
 - **Nothing prints the key:** it travels as a `Secret`, and `_runners.py` puts it into the header last. No message quotes
   it, and the variables of the HTTP library go from every error: many programs log them.
 - **The HTTP library** (`httpx2`) is known in `_runners.py` only, and none of its types is public.
@@ -64,10 +72,11 @@
 
 `src/novitora/_client.py` run, start, wait, upload, download, batches · `_steps.py` requests, repeats, the key ·
 `_last_calls.py` how the calls before ended · `_runners.py` the two ways to run them, connections, certificates ·
-`_files.py` what a file field takes, forms, uploads in parts · `_download.py` results · `_webhooks.py` the check of a call ·
+`_files.py` what a file field takes, forms, uploads in parts · `_streams.py` files that are still on their way ·
+`_download.py` results · `_then_delete.py` what goes after a save · `_webhooks.py` the check of a call ·
 `_webhook_handler.py` what frameworks take · `types.py`, `_resources.py`, `_tools.py` generated · `tests/` tests against
-a server that breaks on purpose, each with both clients · `tests/live/` the list every language runs · `scripts/release/` the number, the build and the parts of a
-release, with their tests (`node --test "scripts/release/*.test.mjs"`).
+a server that breaks on purpose, each with both clients · `tests/live/` the list every language runs · `scripts/release/`
+the number, the build and the parts of a release, with their tests (`node --test "scripts/release/*.test.mjs"`).
 
 ## Ownership, Licence Boundary, and Attribution
 

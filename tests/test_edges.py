@@ -691,12 +691,13 @@ class TestClients:
         monkeypatch.setattr(runners, "time", SimpleNamespace(monotonic=lambda: now[0]))
         clock = runners.Clock(5)
         assert clock.get("read") == 5
-        now[0] = 105
+        now[0] = 104.9999
         clock.check()
-        now[0] = 105.1
         assert clock.get("read") == 0.001
-        with pytest.raises(Late):
-            clock.check()
+        now[0] = 105  # nothing goes out any more, not even in this very moment
+        for late in (clock.check, lambda: clock.get("write")):
+            with pytest.raises(Late):
+                late()
         clock.opened()
         clock.check()
         assert clock.get("read") == runners.SILENCE

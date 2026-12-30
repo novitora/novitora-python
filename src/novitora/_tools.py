@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Literal, Mapping, Optional, Protocol, Unpack, overload
+from typing import Any, Callable, Literal, Mapping, Optional, Protocol, Sequence, Union, Unpack, overload
 
 from . import types as t
 from ._steps import RequestOptions
@@ -26,6 +26,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Convert a file"""
@@ -39,6 +40,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Compress a PDF"""
@@ -52,6 +54,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Compress an image"""
@@ -65,6 +68,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Merge files into one PDF"""
@@ -78,6 +82,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Split a PDF"""
@@ -91,6 +96,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.OcrPdfData]:
         """Make a scan searchable"""
@@ -104,6 +110,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Remove a background"""
@@ -117,6 +124,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Make an image bigger and sharper"""
@@ -130,6 +138,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.RemoveMetadataData]:
         """Remove hidden details"""
@@ -143,6 +152,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Delete pages"""
@@ -156,6 +166,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Reorder pages"""
@@ -169,6 +180,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Rotate pages"""
@@ -182,6 +194,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Crop a PDF"""
@@ -195,6 +208,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Lock a PDF"""
@@ -208,6 +222,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Unlock a PDF"""
@@ -221,6 +236,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Clean a PDF"""
@@ -234,6 +250,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Make a PDF grey"""
@@ -247,6 +264,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Repair a PDF"""
@@ -260,6 +278,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """One long page"""
@@ -273,6 +292,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.RemovePdfWatermarkData]:
         """Remove a PDF watermark"""
@@ -286,6 +306,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Get the pictures out of a PDF"""
@@ -299,6 +320,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Crop an image"""
@@ -312,6 +334,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Make a preview picture"""
@@ -325,6 +348,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Add a watermark"""
@@ -338,6 +362,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Edit details"""
@@ -351,6 +376,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Compress a video"""
@@ -364,6 +390,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Cut, crop, resize, turn, mute or speed up a video"""
@@ -377,6 +404,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Add subtitles"""
@@ -390,6 +418,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Clean up a recording"""
@@ -403,6 +432,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.FileInfoData]:
         """Read a file's facts"""
@@ -416,6 +446,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.CaptureWebpageData]:
         """Save a web page"""
@@ -429,6 +460,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.TranscribeData]:
         """Speech to text"""
@@ -442,6 +474,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.MakeSpeechData]:
         """Text to speech"""
@@ -455,6 +488,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Colour an old photo"""
@@ -468,6 +502,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Remove an image watermark"""
@@ -481,6 +516,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.ReadBankStatementData]:
         """Bank statement to a table"""
@@ -531,6 +567,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> InputDoesNotFitTheTool:
         """A field is misspelt, belongs to another tool, or has the wrong type."""
@@ -544,6 +581,7 @@ class Run(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """A tool that is newer than this library."""
@@ -559,6 +597,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Convert a file"""
@@ -572,6 +611,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Compress a PDF"""
@@ -585,6 +625,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Compress an image"""
@@ -598,6 +639,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Merge files into one PDF"""
@@ -611,6 +653,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Split a PDF"""
@@ -624,6 +667,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.OcrPdfData]:
         """Make a scan searchable"""
@@ -637,6 +681,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Remove a background"""
@@ -650,6 +695,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Make an image bigger and sharper"""
@@ -663,6 +709,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.RemoveMetadataData]:
         """Remove hidden details"""
@@ -676,6 +723,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Delete pages"""
@@ -689,6 +737,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Reorder pages"""
@@ -702,6 +751,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Rotate pages"""
@@ -715,6 +765,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Crop a PDF"""
@@ -728,6 +779,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Lock a PDF"""
@@ -741,6 +793,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Unlock a PDF"""
@@ -754,6 +807,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Clean a PDF"""
@@ -767,6 +821,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Make a PDF grey"""
@@ -780,6 +835,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Repair a PDF"""
@@ -793,6 +849,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """One long page"""
@@ -806,6 +863,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.RemovePdfWatermarkData]:
         """Remove a PDF watermark"""
@@ -819,6 +877,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Get the pictures out of a PDF"""
@@ -832,6 +891,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Crop an image"""
@@ -845,6 +905,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Make a preview picture"""
@@ -858,6 +919,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Add a watermark"""
@@ -871,6 +933,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Edit details"""
@@ -884,6 +947,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Compress a video"""
@@ -897,6 +961,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Cut, crop, resize, turn, mute or speed up a video"""
@@ -910,6 +975,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Add subtitles"""
@@ -923,6 +989,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Clean up a recording"""
@@ -936,6 +1003,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.FileInfoData]:
         """Read a file's facts"""
@@ -949,6 +1017,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.CaptureWebpageData]:
         """Save a web page"""
@@ -962,6 +1031,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.TranscribeData]:
         """Speech to text"""
@@ -975,6 +1045,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.MakeSpeechData]:
         """Text to speech"""
@@ -988,6 +1059,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Colour an old photo"""
@@ -1001,6 +1073,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """Remove an image watermark"""
@@ -1014,6 +1087,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.ReadBankStatementData]:
         """Bank statement to a table"""
@@ -1064,6 +1138,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> InputDoesNotFitTheTool:
         """A field is misspelt, belongs to another tool, or has the wrong type."""
@@ -1077,6 +1152,7 @@ class AsyncRun(Protocol):
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
         """A tool that is newer than this library."""

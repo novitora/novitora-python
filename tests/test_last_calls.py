@@ -5,15 +5,26 @@
 
 from __future__ import annotations
 
+import io
 import re
 import threading
 import time
+from pathlib import Path
 from typing import Any, Callable, Dict, List
 
 import pytest
 from conftest import Do, Reply, Seen, Serve, Server, failure, job
 
-from novitora import APIConnectionError, APIError, APITimeoutError, AsyncNovitora, Novitora, NovitoraError
+from novitora import (
+    APIConnectionError,
+    APIError,
+    APITimeoutError,
+    AsyncNovitora,
+    Novitora,
+    NovitoraError,
+    from_stream,
+    save,
+)
 
 LAST = "novitora-last-call"
 SHAPE = re.compile(
@@ -266,3 +277,102 @@ def test_a_wait_counts_its_own_tries(do: Do, serve: Serve, pauses: List[float]) 
     )
     do(server, lambda client: client.wait("job_1"))
     assert [one.headers.get("novitora-attempt") for one in server.seen] == [None, None, "2", "3", None]
+
+
+def test_a_stream_of_many_parts_is_told_as_one_upload(do: Do, serve: Serve) -> None:
+    storage = serve(lambda _, reply, __: reply.send(200, b""))
+    part, size = 8 * 1024 * 1024, 20 * 1024 * 1024 + 1
+
+    def api(seen: Seen, reply: Reply, _: int) -> None:
+        if seen.path == "/v1/account":
+            return account(reply)
+        parts = [
+            {
+                "number": n + 1,
+                "url": storage.url,
+                "offset": n * part,
+                "size": min(part, size - n * part),
+                "received": False,
+            }
+            for n in range(3)
+        ]
+        upload: Any = {"parts": parts, "headers": {}} if seen.method == "POST" else None
+        return reply.json(200, {"id": "file_1", "status": "ready", "upload": upload})
+
+    server = serve(api)
+
+    def plain(client: Novitora) -> None:
+        client.files.upload(from_stream(io.BytesIO(bytes(size)), name="a.mov", size=size))
+        client.account.get()
+
+    async def with_async(client: AsyncNovitora) -> None:
+        await client.files.upload(from_stream(io.BytesIO(bytes(size)), name="a.mov", size=size))
+        await client.account.get()
+
+    do(server, both(plain, with_async))
+    assert [one for one in told(server) if one] == ["upload;end=ok;ms=_"]
+
+
+def test_a_call_whose_max_total_was_over_is_told_as_late(do: Do, serve: Serve, tmp_path: Path) -> None:
+    def slow(seen: Seen, reply: Reply, _: int) -> None:
+        if seen.path == "/begins":
+            reply.send(200, b"the beginning", {"content-length": "50"})
+        time.sleep(0.6)
+        reply.hang_up()
+
+    def api(seen: Seen, reply: Reply, _: int) -> None:
+        if seen.path == "/v1/account":
+            return account(reply)
+        time.sleep(0.6)
+        return reply.hang_up()
+
+    files, server = serve(slow), serve(api)
+    begins = {"id": "file_1", "name": "a.pdf", "size": 50, "url": f"{files.url}/begins"}
+    silent = {**begins, "url": f"{files.url}/silent"}
+    folder = f"{tmp_path}/"
+
+    def plain(client: Novitora) -> None:
+        with pytest.raises(APITimeoutError):
+            client.start("convert", {"file": "file_1", "to": "pdf"}, max_total=0.2)
+        with pytest.raises(APITimeoutError):
+            client.start("convert", {"file": b"small", "to": "pdf"}, max_total=0.2)
+        with pytest.raises(APITimeoutError):
+            client.files.upload(b"small", max_total=0.2)
+        with pytest.raises(APITimeoutError):
+            client.wait("job_1", max_total=0.2)
+        client.account.get()
+        with pytest.raises(APITimeoutError):
+            client.download(begins, max_total=0.2).bytes()
+        with pytest.raises(APITimeoutError):
+            client.download(silent, max_total=0.2)
+        with pytest.raises(APITimeoutError):
+            save(client.download(begins), folder, max_total=0.2)
+        client.account.get()
+
+    async def with_async(client: AsyncNovitora) -> None:
+        with pytest.raises(APITimeoutError):
+            await client.start("convert", {"file": "file_1", "to": "pdf"}, max_total=0.2)
+        with pytest.raises(APITimeoutError):
+            await client.start("convert", {"file": b"small", "to": "pdf"}, max_total=0.2)
+        with pytest.raises(APITimeoutError):
+            await client.files.upload(b"small", max_total=0.2)
+        with pytest.raises(APITimeoutError):
+            await client.wait("job_1", max_total=0.2)
+        await client.account.get()
+        with pytest.raises(APITimeoutError):
+            await (await client.download(begins, max_total=0.2)).bytes()
+        with pytest.raises(APITimeoutError):
+            await save(client.download(silent), folder, max_total=0.2)
+        with pytest.raises(APITimeoutError):
+            await save(await client.download(begins), folder, max_total=0.2)
+        await client.account.get()
+
+    do(server, both(plain, with_async))
+    all_told = ", ".join(one for one in told(server) if one).split(", ")
+    assert all_told == [
+        "start;end=late;ms=_",
+        "start;end=late;ms=_",
+        "upload;end=late;ms=_",
+        "wait;end=late;ms=_",
+        *["download;end=late;ms=_"] * 3,
+    ]

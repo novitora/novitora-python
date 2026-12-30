@@ -39,7 +39,7 @@ from novitora import (
 )
 from novitora._files import CHUNK, Body, open_file
 from novitora._runners import Clock, Gate, Stream
-from novitora._steps import Late
+from novitora._steps import Late, Total
 
 MB = 1024 * 1024
 pytestmark = pytest.mark.usefixtures("pauses")
@@ -455,6 +455,30 @@ def test_several_runs_share_the_four_places_and_a_small_upload_need_not_wait_for
     assert max(place for place, name in enumerate(order) if name == "small") < 60
 
 
+def test_a_thread_whose_time_is_over_while_it_waits_gives_nobody_a_place() -> None:
+    gate, go = Gate(), threading.Event()
+    inside: List[int] = []
+
+    def work(number: int) -> None:
+        with gate.place():
+            inside.append(number)
+            go.wait(5)
+
+    threads = [threading.Thread(target=work, args=(number,)) for number in range(5)]
+    for thread in threads:
+        thread.start()
+    while len(gate.waiting) + len(inside) < 5:
+        REAL_SLEEP(0.001)
+    with pytest.raises(NovitoraError), gate.place(Total(0.05)):
+        raise AssertionError
+    REAL_SLEEP(0.05)
+    assert len(inside) == 4  # the fifth still waits
+    go.set()
+    for thread in threads:
+        thread.join(5)
+    assert sorted(inside) == [0, 1, 2, 3, 4] and not gate.inside
+
+
 def test_a_thread_that_gives_its_place_back_stands_behind_those_who_wait() -> None:
     gate = Gate()
     order: List[str] = []
@@ -467,7 +491,7 @@ def test_a_thread_that_gives_its_place_back_stands_behind_those_who_wait() -> No
         fourth.enter_context(gate.place())
         small = threading.Thread(target=pass_through, args=["small"])
         small.start()
-        while gate.came < 5:
+        while not gate.waiting:
             REAL_SLEEP(0.001)
         fourth.close()
         pass_through("big")

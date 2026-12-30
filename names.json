@@ -7,6 +7,7 @@
     "download",
     "save",
     "fromPath",
+    "fromStream",
     "files.upload",
     "fonts.add",
     "batches.run",
@@ -16,7 +17,18 @@
     "handleWebhook",
     "request"
   ],
-  "options": ["idempotencyKey", "maxWait", "signal", "timeout", "retries", "headers", "onUpdate"],
+  "options": [
+    "idempotencyKey",
+    "maxWait",
+    "maxTotal",
+    "failOnWarnings",
+    "thenDelete",
+    "signal",
+    "timeout",
+    "retries",
+    "headers",
+    "onUpdate"
+  ],
   "calls": {
     "listTools": "tools.list",
     "getTool": "tools.get",

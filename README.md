@@ -72,6 +72,7 @@ A tool that is newer than your version of this library works too, by its name.
 | A job, or one of its `outputs`             | The result of one tool goes into the next, also before it has ended |
 | `File(data, "photo.heic")`                 | Bytes, or a file opened with `"rb"`, with a name                    |
 | Bytes, or a file opened with `"rb"`        | The file itself                                                     |
+| `from_stream(stream, name=…, size=…)`      | A file that is still on its way, see [below](#files-of-any-size)    |
 
 Text is never read as a path. So an address that a visitor types can never make your server send one of its own files.
 
@@ -104,6 +105,78 @@ Files of up to 20 MB in all travel with the job, and `jobs.delete()` deletes the
 link or an id, and those you upload are sent on their own; `files.delete(id)` deletes such a file before its 24 hours
 are over. The job has the id in `inputs`.
 
+## Files of any size
+
+A file from a store, from a visitor or from another program does not have to be saved first. `from_stream` sends it in
+parts while it arrives:
+
+```python
+import urllib.request
+from novitora import from_stream
+
+with urllib.request.urlopen("https://novitora.com/samples/film.mp4") as film:
+    file = from_stream(film, name="film.mp4", size=int(film.headers["content-length"]))
+    client.run("convert", {"file": file, "to": "mp3"})
+```
+
+It takes everything that has a `read(size)` or gives bytes in a loop, and with `AsyncNovitora` both may be `async`. The
+library holds at most 64 MB of it at a time, and a connection that breaks costs one part, not the whole file.
+
+- **`size`** is the exact number of bytes. When the stream has more or fewer, nothing starts, and the error has both
+  numbers. Without `size` the library collects the whole file first, up to 95 MB or up to your `max_in_memory`, and
+  refuses more.
+- **A stream can be read only once.** Make a new one before you make the same call again.
+
+### From a store, and back
+
+Amazon S3, with `boto3`. Cloudflare R2 is the same with its own `endpoint_url`:
+
+```python
+import boto3
+
+s3 = boto3.client("s3")
+film = s3.get_object(Bucket="films", Key="talk.mov")
+file = from_stream(film["Body"], name="talk.mov", size=film["ContentLength"])
+job = client.run("convert", {"file": file, "to": "mp4"})
+
+result = client.download(job)
+s3.upload_fileobj(result, "films", result.name)
+```
+
+Google Cloud Storage, with `google-cloud-storage`:
+
+```python
+from google.cloud import storage
+
+films = storage.Client().bucket("films")
+film = films.get_blob("talk.mov")
+with film.open("rb") as stream:
+    job = client.run("convert", {"file": from_stream(stream, name="talk.mov", size=film.size), "to": "mp4"})
+
+result = client.download(job)
+with films.blob(result.name).open("wb") as target:
+    for data in result:
+        target.write(data)
+```
+
+Azure Blob Storage, with `azure-storage-blob`:
+
+```python
+import os
+from azure.storage.blob import BlobServiceClient
+
+azure = BlobServiceClient.from_connection_string(os.environ["AZURE_STORAGE_CONNECTION_STRING"])
+films = azure.get_container_client("films")
+film = films.download_blob("talk.mov")
+job = client.run("convert", {"file": from_stream(film.chunks(), name="talk.mov", size=film.size), "to": "mp4"})
+
+result = client.download(job)
+films.upload_blob(result.name, result, length=result.size)
+```
+
+Can your store make a link that opens the file? Then give that link as `file`, and nothing goes through your program.
+The result can go straight into your store too: [Your own storage](https://novitora.com/docs/api/your-storage).
+
 ## Wait, or don't
 
 ```python
@@ -119,6 +192,26 @@ started = client.start("convert", {"file": from_path("film.mov"), "to": "mp4"})
 client.wait(started["id"])
 ```
 
+`max_total` is another limit, for all of the call:
+
+- `max_wait` limits only the waiting. Then you get the job as it is, and nothing is lost.
+- `max_total` limits sending, repeats and waiting together, and in `download()` and `save()` the fetching. Then you get
+  an `APITimeoutError`, with the `job` if there is one, and with the `idempotency_key`.
+- Both are in seconds and can stand together.
+
+A job can succeed and still have something to say, such as "a font was replaced". `fail_on_warnings` makes that an
+error, for every warning (`True`) or for those that you name:
+
+```python
+from novitora import JobWarningError
+
+invoice = {"file": from_path("invoice.docx"), "to": "pdf"}
+try:
+    client.run("convert", invoice, max_total=600, fail_on_warnings=["font_replaced", "left_out"])
+except JobWarningError as error:
+    print(error)  # the job is on the error, and its result can be fetched
+```
+
 ## Save the result
 
 ```python
@@ -129,7 +222,15 @@ for file in client.jobs.outputs(job["id"]):
 ```
 
 A job with several files gives a ZIP, and the loop gives them one by one: `job["outputs"]` has only the first 100. A
-download that breaks goes on where it stopped. Results are deleted after 24 hours.
+download that breaks goes on where it stopped. Results are deleted after 24 hours, or as soon as you have them:
+
+```python
+save(client.download(job), "out/", then_delete=True)
+```
+
+When the file is whole and on your disk, the job is deleted from our servers, and with it what the library sent for it.
+A file that you uploaded or named by its id stays. When the job has a file that you did not save, such as the text that
+`ocr-pdf` gives beside the PDF, only what you saved is deleted, and a line in the log says so.
 
 ## Many files at once
 
@@ -352,6 +453,7 @@ All of them are a `NovitoraError`.
 | Error                                   | When                                                                                 |
 | --------------------------------------- | ------------------------------------------------------------------------------------ |
 | `JobFailedError`                        | The job failed or was canceled. `job` and `code` say more. It cost nothing           |
+| `JobWarningError`                       | It succeeded, with a warning that `fail_on_warnings` names. `job`, `warnings`        |
 | `InvalidRequestError`                   | 400, 413, 415, 422: `param` names the field                                          |
 | `AuthenticationError`                   | 401: the key is wrong or over                                                        |
 | `PaymentRequiredError`                  | 402: no credits, or a cap is reached                                                 |
@@ -397,7 +499,7 @@ the files unencrypted: that is for a test, or for your own network.
 The library calls Novitora only when your program does. With a request it says:
 
 - **Who asks:** the library and its version, the version of Python, the system and the processor, as in
-  `User-Agent: novitora-python/1.9.0 (CPython/3.14.1; linux x86_64)`, and from the second try on which one it is, in
+  `User-Agent: novitora-python/1.10.0 (CPython/3.14.1; linux x86_64)`, and from the second try on which one it is, in
   `Novitora-Attempt`.
 - **How your calls before it ended:** for a start, an upload, a wait or a download, and for any other call without an
   answer, whether it went well, was refused, ran out of time, broke off, came damaged or was stopped, after how many

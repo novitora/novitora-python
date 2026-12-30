@@ -111,7 +111,9 @@ def test_a_full_minute_is_waited_out_however_often_the_api_says_so_but_not_a_ful
         if request.method == "POST":
             refused += 1
             if refused <= 6:
-                return reply.json(429, failure("rate_limited", True), {"retry-after": pause})
+                # The sixth answer is a break, and still the first try: a rate limit is none.
+                status = 502 if refused == 6 else 429
+                return reply.json(status, failure("rate_limited", True), {"retry-after": pause})
         return takes(request, reply)
 
     server = serve(answer)
@@ -292,8 +294,9 @@ def test_the_unfinished_batch_comes_back_when_the_callers_time_is_over(serve: Se
     assert do(server, lambda client: client.batches.run("convert", given, max_wait=0))["status"] == "running"
 
 
+@pytest.mark.parametrize("how", ["run", "start"])
 def test_an_error_leads_on_by_the_key_when_the_start_was_cut_by_the_batch_when_it_had_begun(
-    serve: Serve, do: Do
+    serve: Serve, do: Do, how: str
 ) -> None:
     is_gone = True
 
@@ -307,7 +310,7 @@ def test_an_error_leads_on_by_the_key_when_the_start_was_cut_by_the_batch_when_i
     server = serve(answer)
     given = {"files": [b"a"], "to": "pdf"}
     with pytest.raises(APIConnectionError) as cut:
-        do(server, lambda client: client.batches.run("convert", given))
+        do(server, lambda client: getattr(client.batches, how)("convert", given))
     assert cut.value.batch is None
     assert len([one for one in server.seen if is_start(one)]) == 3
     is_gone = False

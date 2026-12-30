@@ -187,3 +187,109 @@ def batch(status: str, **more: Any) -> Dict[str, Any]:
     counts = {"total": 1, "queued": 0, "running": 0, "succeeded": 1, "failed": 0, "canceled": 0}
     empty: Dict[str, Any] = {"counts": counts, "failures": [], "download_url": None}
     return {"id": "batch_1", "tool": "convert", "status": status, **empty, **more}
+
+
+class Kept(NamedTuple):
+    id: str
+    name: str
+    size: int
+    part: int
+    parts: Dict[int, bytes]
+
+    def content(self) -> bytes:
+        return b"".join(self.parts[number] for number in sorted(self.parts))
+
+
+class Store:
+    """A small API that keeps what it gets, for tests that ask what is there at the end. ``before`` sees each request
+    first: True means that it has answered, or broken off the connection, itself."""
+
+    def __init__(
+        self,
+        serve: Serve,
+        before: Callable[[Seen, Reply], object] = lambda request, reply: False,
+        results: Optional[List[Dict[str, Any]]] = None,
+        **more: Any,
+    ) -> None:
+        self.files: Dict[str, Kept] = {}
+        self.jobs: Dict[str, Dict[str, Any]] = {}
+        self.starts: List[Seen] = []
+        self.keys: Dict[str, str] = {}
+        self.round = 0
+        self.before = before
+        self.results = results or [{"name": "r.pdf", "label": None}]
+        self.more = more
+        self.lock = threading.RLock()
+        self.server = serve(self.answer)
+        self.url = self.server.url
+
+    @property
+    def seen(self) -> List[Seen]:
+        return self.server.seen
+
+    def once(self, key: Optional[str], make: Callable[[], str]) -> str:
+        with self.lock:
+            made = self.keys.get(str(key)) or make()
+            self.keys[str(key)] = made
+            return made
+
+    def keep(self, name: str, size: int, part: int) -> str:
+        id = f"file_{len(self.files) + 1}"
+        self.files[id] = Kept(id, name, size, part, {})
+        return id
+
+    def show(self, file: Kept) -> Dict[str, Any]:
+        parts = [
+            {
+                "number": place + 1,
+                "offset": offset,
+                "size": min(file.part, file.size - offset),
+                "url": f"{self.url}/up/{self.round}/{file.id}/{place + 1}",
+                "received": place + 1 in file.parts,
+            }
+            for place, offset in enumerate(range(0, file.size, file.part))
+        ]
+        ready = len(parts) == len(file.parts)
+        upload: Any = None if ready else {"method": "PUT", "headers": {}, "parts": parts, "expires_at": ""}
+        return {"id": file.id, "name": file.name, "label": None, "url": None, "upload": upload}
+
+    def start(self) -> str:
+        number = len(self.jobs) + 1
+        id = f"job_{number}"
+        outputs = [{"id": f"file_{number}out{place}", **one} for place, one in enumerate(self.results)]
+        facts = {"outputs": outputs, "output_count": len(outputs), "download_url": f"{self.url}/d/r", "warnings": []}
+        self.jobs[id] = {**job("succeeded", **facts), "input_count": 1, "inputs": [], **self.more, "id": id}
+        return id
+
+    def answer(self, request: Seen, reply: Reply, count: int) -> None:
+        if self.before(request, reply):
+            return
+        path = request.path.partition("?")[0]
+        key = request.headers.get("idempotency-key")
+        _, _, kind, id, *rest = [*path.split("/"), "", "", ""]
+        if path.startswith("/up/"):
+            _, _, _, file, number = path.split("/")
+            self.files[file].parts[int(number)] = request.body
+            return reply.send(200)
+        if path.startswith("/d/"):
+            return reply.send(200, b"the result", {"etag": '"a"'})
+        if path == "/v1/files/start-upload":
+            asked = json.loads(request.body)
+            size = asked["size"]
+            self.round += 1
+            made = self.once(key, lambda: self.keep(asked["name"], size, asked.get("part_size") or size))
+            return reply.json(201, self.show(self.files[made]))
+        if path == "/v1/files":
+            made = self.once(key, lambda: self.keep("small", len(request.body), len(request.body)))
+            self.files[made].parts[1] = request.body
+            return reply.json(201, self.show(self.files[made]))
+        if path.startswith("/v1/tools/"):
+            self.starts.append(request)
+            return reply.json(201, self.jobs[self.once(key, self.start)])
+        here = self.jobs.get(id) if kind == "jobs" else self.files.get(id) and self.show(self.files[id])
+        if request.method == "DELETE":
+            (self.jobs if kind == "jobs" else self.files).pop(id, None)
+            return reply.send(204)
+        if rest[0] == "outputs" and here:
+            return reply.json(200, {"data": here["outputs"], "next_cursor": None})
+        return reply.json(200, here) if here else reply.json(404, failure("not_found"))

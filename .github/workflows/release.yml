@@ -3,27 +3,39 @@ name: Release
 # Every push to main asks scripts/release/plan.mjs whether a commit since the last version tag is a feat, fix or perf.
 # When one is, the version goes through jobs that share nothing but the finished files:
 #
-#   plan     reads the commits and works out the number and the notes. It may only read.
-#   tests    all of ci.yml for this commit, on every version of Python and every system.
-#   build    makes the wheel and the sdist in a closed container, with no key, no right to write and no cache.
-#   publish  puts exactly these files on PyPI. It proves with its identity who it is, and of
-#            others it runs only the action of PyPI itself.
-#   release  writes the release on GitHub with the list of parts, which makes the tag. It runs
-#            nothing of others.
+#   plan       reads the commits and works out the number and the notes. It may only read.
+#   tests      all of ci.yml for this commit, on every version of Python and every system.
+#   build      makes the wheel and the sdist in a closed container, with no key, no right to write and no cache.
+#   hand-over  waits until we said yes, and then puts exactly these files on PyPI. Of others it runs only the action of
+#              PyPI itself.
 #
-# Any job can be started again on its own: the files stay with the run for 30 days, files that are on PyPI already
-# are compared and left alone, and so is a release that is out. The tag comes last, so a version that PyPI did not take has
-# no tag. How to build the same file on your own machine: scripts/release/in-container.sh.
+# We build a version once more outside GitHub, compare, and sign its checksums on the branch `approvals`. Only then the last
+# job begins, and it uploads nothing that our signature doesn't name. The tag and the release on GitHub are made there too:
+# no workflow can. How to build the same files on your own machine: scripts/release/in-container.sh.
+#
+# Any job can be started again on its own: the files stay with the run for 30 days, and files that are on PyPI already are
+# compared and left alone. A run that waits holds back no other, so there is no queue: we say yes to one of them.
 on:
   push:
     branches: [main]
-  # Runs the same release from main by hand, after an outage. The pypi environment admits only main.
+  # By hand from main: the same release after an outage, or a trial. The pypi environment admits only main.
   workflow_dispatch:
+    inputs:
+      trial:
+        description: A trial with a number that nobody gets by accident, such as 1.9.0rc1
+        type: boolean
+        default: false
+      broken:
+        description: "Only for a trial: break the package on purpose"
+        type: choice
+        options: [none, changed-files, cannot-be-imported]
+        default: none
 
 permissions: {}
 
+# Each run is a group of its own. In a shared one, a version that waits for our yes would hold back every run behind it.
 concurrency:
-  group: release
+  group: release-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -41,6 +53,8 @@ jobs:
           fetch-depth: 0 # every commit since the last version tag
           persist-credentials: false
       - id: plan
+        env:
+          TRIAL: ${{ inputs.trial }}
         run: node scripts/release/plan.mjs
 
   tests:
@@ -58,6 +72,8 @@ jobs:
       contents: read
     env:
       VERSION: ${{ needs.plan.outputs.version }}
+      TRIAL: ${{ inputs.trial }}
+      BROKEN_ON_PURPOSE: ${{ inputs.broken }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -82,19 +98,23 @@ jobs:
           python-version: "3.13"
           enable-cache: false
       - name: The wheel and sdist hold what they should and install
+        if: inputs.broken != 'cannot-be-imported'
         run: uv run --locked python scripts/dist_check.py "$VERSION" out
 
-  publish:
-    name: Publish to PyPI
+  hand-over:
+    name: Hand over ${{ needs.plan.outputs.version }}
     needs: [plan, tests, build]
     runs-on: ubuntu-latest
-    # PyPI trusts exactly this workflow file and this environment, which admits only main. No key is stored anywhere.
+    # PyPI trusts exactly this workflow file and this environment, which admits only main and waits for our yes. No key is
+    # stored anywhere.
     environment:
       name: pypi
       url: https://pypi.org/project/novitora/${{ needs.plan.outputs.version }}/
     permissions:
       contents: read
       id-token: write # PyPI trusted publishing and the proof of origin
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -106,34 +126,15 @@ jobs:
       - run: scripts/release/take-packages.sh
       # Files of this version that an earlier run left there must be these ones, or two commits would share one version.
       - name: PyPI holds nothing else under this version
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
         run: python3 scripts/verify_pypi.py --before "$VERSION"
       # PyPI takes the library from its own repository only. Anywhere else, such as a fork, everything before this runs.
+      - name: We signed exactly these files
+        if: github.repository == 'novitora/novitora-python'
+        run: node scripts/release/check-signature.mjs "$VERSION"
       - uses: pypa/gh-action-pypi-publish@v1.14.3
         if: github.repository == 'novitora/novitora-python'
         with:
           skip-existing: true # a job that is started again uploads only what is missing; the next step checks every file
       - name: PyPI serves exactly the built files
         if: github.repository == 'novitora/novitora-python'
-        env:
-          VERSION: ${{ needs.plan.outputs.version }}
         run: python3 scripts/verify_pypi.py "$VERSION"
-
-  release:
-    name: Release on GitHub
-    needs: publish
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # the release and its tag
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: package
-          path: out
-      - env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/release/release-on-github.mjs out

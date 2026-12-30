@@ -40,7 +40,7 @@ test("a job that only reads may install, one that hands over may not", () => {
   }
   assert.match(wrong({ steps: "      - uses: some/action@v1" }), /may write, and runs some\/action/);
   assert.match(wrong({ job: "    environment: npm", steps: "      - run: npm ci" }), /job publish/);
-  assert.equal(wrong({ steps: "      - run: node scripts/release/release-on-github.mjs out" }), "");
+  assert.equal(wrong({ steps: "      - run: node scripts/check-npm-version.mjs" }), "");
 });
 
 test("no stored secret, no right for all, and no right that is not written out", () => {
@@ -63,7 +63,7 @@ test("no stored secret, no right for all, and no right that is not written out",
 });
 
 test("a script that hands over gets only the version", () => {
-  const publish = (file) => wrong({ steps: `      - run: scripts/publish-npm.sh "out/${file}"` });
+  const publish = (file) => wrong({ steps: `      - run: scripts/stage-npm.sh "out/${file}"` });
   // biome-ignore lint/suspicious/noTemplateCurlyInString: it is what a workflow says
   assert.equal(publish("novitora-sdk-${VERSION}.tgz"), "");
   // biome-ignore lint/suspicious/noTemplateCurlyInString: it is what a workflow says
@@ -224,6 +224,6 @@ test("nothing fetches a stranger's program", () => {
     assert.deepEqual(checkScript("a.sh", line), [], line);
   }
   assert.match(wrong({ steps: "      - run: npx tsc" }), /stranger's program/);
-  assert.equal(checkScript("publish-npm.sh", "npm install a", { handsOver: true }).length, 1);
-  assert.deepEqual(checkScript("publish-npm.sh", 'npm publish "$tarball"', { handsOver: true }), []);
+  assert.equal(checkScript("stage-npm.sh", "npm install a", { handsOver: true }).length, 1);
+  assert.deepEqual(checkScript("stage-npm.sh", 'npm stage publish "$tarball"', { handsOver: true }), []);
 });

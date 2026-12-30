@@ -41,9 +41,12 @@
 - The repository's version stays `0.0.0.dev0`; `scripts/set_version.py` sets the real one at release.
 - Build only with `scripts/build.sh` (hatchling pinned by hash in `build-constraints.txt`); `dist_check.py` installs
   only what `uv.lock` pins, with hashes. Nothing in the release job may come from PyPI unhashed.
-- Conventional Commits; a `feat` or `fix` on `main` releases (`scripts/release/plan.mjs`, `.github/workflows/release.yml`)
-  once all of `ci.yml` is green. A commit that is marked as breaking stops the release: a person decides about a new
-  first number. What a person writes about a version goes into `release-notes/<version>.md`.
+- Conventional Commits; a `feat` or `fix` on `main` makes a version (`scripts/release/plan.mjs`, `.github/workflows/release.yml`)
+  once all of `ci.yml` is green, and it waits at GitHub. Nobody gets it before we have built it once more outside
+  GitHub, compared the files and signed them. The tag and the release are made there too: no workflow can, and
+  neither can a push. A commit that is marked as breaking stops the release: a person decides about a new first number.
+  What a person writes about a version goes into `release-notes/<version>.md`.
+- To try the way of a release, start `release.yml` by hand with `trial`. `broken` spoils the files on purpose.
 - **Same source, same file:** a release is built by `scripts/release/in-container.sh <version> <folder>`, and on your
   machine it gives the same bytes. So no date, path or machine may get into the wheel.
 - **A job that may write, or that hands a version over, installs nothing** and takes no stored secret. Nothing starts a

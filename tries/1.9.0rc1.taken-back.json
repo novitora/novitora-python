@@ -3,6 +3,6 @@
   "package": "novitora",
   "version": "1.9.0rc1",
   "source": "taken-back",
-  "says": "1.9.0rc1 this is a trial of our release process, please use the latest version. Please use 1.8.0 instead.",
+  "says": "1.9.0rc1 is a trial of our release process. Please use 1.8.0 instead.",
   "key": "novitora-2026-1"
 }

@@ -1,0 +1,17 @@
+{
+  "repository": "novitora-python",
+  "package": "novitora",
+  "version": "1.7.7",
+  "commit": "9a15261de4e9617c056159c7ce775e6031c7218f",
+  "files": {
+    "novitora-1.7.7-py3-none-any.whl": "sha256:67d8ded408cb6245d93f3972f22cac64a1e18574c92390b101e95c5a57c025fb",
+    "novitora-1.7.7.tar.gz": "sha256:9819c380e0cdb24daf320d755be8b7acd36daf0a8d8b27bb476ed575ad220027"
+  },
+  "pull_requests": {
+    "32": "a clear error when an answer is no list"
+  },
+  "new_packages": [],
+  "changed_workflows": [],
+  "signed_at": "2026-12-30T02:00:51Z",
+  "key": "novitora-2026-1"
+}

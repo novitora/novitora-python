@@ -71,7 +71,7 @@ class Run(Protocol):
         fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
-        """Merge files into one PDF"""
+        """Merge PDF files"""
         ...
 
     @overload
@@ -155,7 +155,7 @@ class Run(Protocol):
         fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
-        """Delete pages"""
+        """Delete PDF pages"""
         ...
 
     @overload
@@ -183,7 +183,7 @@ class Run(Protocol):
         fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
-        """Rotate pages"""
+        """Rotate PDF pages"""
         ...
 
     @overload
@@ -393,7 +393,7 @@ class Run(Protocol):
         fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
-        """Cut, crop, resize, turn, mute or speed up a video"""
+        """Edit a video"""
         ...
 
     @overload
@@ -435,7 +435,7 @@ class Run(Protocol):
         fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.FileInfoData]:
-        """Read a file's facts"""
+        """Get file details"""
         ...
 
     @overload
@@ -642,7 +642,7 @@ class AsyncRun(Protocol):
         fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
-        """Merge files into one PDF"""
+        """Merge PDF files"""
         ...
 
     @overload
@@ -726,7 +726,7 @@ class AsyncRun(Protocol):
         fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
-        """Delete pages"""
+        """Delete PDF pages"""
         ...
 
     @overload
@@ -754,7 +754,7 @@ class AsyncRun(Protocol):
         fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
-        """Rotate pages"""
+        """Rotate PDF pages"""
         ...
 
     @overload
@@ -964,7 +964,7 @@ class AsyncRun(Protocol):
         fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job:
-        """Cut, crop, resize, turn, mute or speed up a video"""
+        """Edit a video"""
         ...
 
     @overload
@@ -1006,7 +1006,7 @@ class AsyncRun(Protocol):
         fail_on_warnings: Union[bool, Sequence[str]] = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[t.FileInfoData]:
-        """Read a file's facts"""
+        """Get file details"""
         ...
 
     @overload
@@ -1181,7 +1181,7 @@ class Start(Protocol):
 
     @overload
     def __call__(self, tool: Literal["merge-pdf"], input: t.MergePdfInput, **options: Unpack[RequestOptions]) -> t.Job:
-        """Merge files into one PDF"""
+        """Merge PDF files"""
         ...
 
     @overload
@@ -1221,7 +1221,7 @@ class Start(Protocol):
     def __call__(
         self, tool: Literal["delete-pdf-pages"], input: t.DeletePdfPagesInput, **options: Unpack[RequestOptions]
     ) -> t.Job:
-        """Delete pages"""
+        """Delete PDF pages"""
         ...
 
     @overload
@@ -1235,7 +1235,7 @@ class Start(Protocol):
     def __call__(
         self, tool: Literal["rotate-pdf"], input: t.RotatePdfInput, **options: Unpack[RequestOptions]
     ) -> t.Job:
-        """Rotate pages"""
+        """Rotate PDF pages"""
         ...
 
     @overload
@@ -1336,7 +1336,7 @@ class Start(Protocol):
     def __call__(
         self, tool: Literal["edit-video"], input: t.EditVideoInput, **options: Unpack[RequestOptions]
     ) -> t.Job:
-        """Cut, crop, resize, turn, mute or speed up a video"""
+        """Edit a video"""
         ...
 
     @overload
@@ -1357,7 +1357,7 @@ class Start(Protocol):
     def __call__(
         self, tool: Literal["file-info"], input: t.FileInfoInput, **options: Unpack[RequestOptions]
     ) -> t.JobOf[t.FileInfoData]:
-        """Read a file's facts"""
+        """Get file details"""
         ...
 
     @overload
@@ -1484,7 +1484,7 @@ class AsyncStart(Protocol):
     async def __call__(
         self, tool: Literal["merge-pdf"], input: t.MergePdfInput, **options: Unpack[RequestOptions]
     ) -> t.Job:
-        """Merge files into one PDF"""
+        """Merge PDF files"""
         ...
 
     @overload
@@ -1526,7 +1526,7 @@ class AsyncStart(Protocol):
     async def __call__(
         self, tool: Literal["delete-pdf-pages"], input: t.DeletePdfPagesInput, **options: Unpack[RequestOptions]
     ) -> t.Job:
-        """Delete pages"""
+        """Delete PDF pages"""
         ...
 
     @overload
@@ -1540,7 +1540,7 @@ class AsyncStart(Protocol):
     async def __call__(
         self, tool: Literal["rotate-pdf"], input: t.RotatePdfInput, **options: Unpack[RequestOptions]
     ) -> t.Job:
-        """Rotate pages"""
+        """Rotate PDF pages"""
         ...
 
     @overload
@@ -1645,7 +1645,7 @@ class AsyncStart(Protocol):
     async def __call__(
         self, tool: Literal["edit-video"], input: t.EditVideoInput, **options: Unpack[RequestOptions]
     ) -> t.Job:
-        """Cut, crop, resize, turn, mute or speed up a video"""
+        """Edit a video"""
         ...
 
     @overload
@@ -1666,7 +1666,7 @@ class AsyncStart(Protocol):
     async def __call__(
         self, tool: Literal["file-info"], input: t.FileInfoInput, **options: Unpack[RequestOptions]
     ) -> t.JobOf[t.FileInfoData]:
-        """Read a file's facts"""
+        """Get file details"""
         ...
 
     @overload
@@ -1817,7 +1817,7 @@ class RunBatch(Protocol):
         on_update: Optional[Callable[[t.Batch], object]] = None,
         **options: Unpack[RequestOptions],
     ) -> t.Batch:
-        """Merge files into one PDF: many at once"""
+        """Merge PDF files: many at once"""
         ...
 
     @overload
@@ -1895,7 +1895,7 @@ class RunBatch(Protocol):
         on_update: Optional[Callable[[t.Batch], object]] = None,
         **options: Unpack[RequestOptions],
     ) -> t.Batch:
-        """Delete pages: many at once"""
+        """Delete PDF pages: many at once"""
         ...
 
     @overload
@@ -1921,7 +1921,7 @@ class RunBatch(Protocol):
         on_update: Optional[Callable[[t.Batch], object]] = None,
         **options: Unpack[RequestOptions],
     ) -> t.Batch:
-        """Rotate pages: many at once"""
+        """Rotate PDF pages: many at once"""
         ...
 
     @overload
@@ -2116,7 +2116,7 @@ class RunBatch(Protocol):
         on_update: Optional[Callable[[t.Batch], object]] = None,
         **options: Unpack[RequestOptions],
     ) -> t.Batch:
-        """Cut, crop, resize, turn, mute or speed up a video: many at once"""
+        """Edit a video: many at once"""
         ...
 
     @overload
@@ -2155,7 +2155,7 @@ class RunBatch(Protocol):
         on_update: Optional[Callable[[t.Batch], object]] = None,
         **options: Unpack[RequestOptions],
     ) -> t.Batch:
-        """Read a file's facts: many at once"""
+        """Get file details: many at once"""
         ...
 
     @overload
@@ -2350,7 +2350,7 @@ class AsyncRunBatch(Protocol):
         on_update: Optional[Callable[[t.Batch], object]] = None,
         **options: Unpack[RequestOptions],
     ) -> t.Batch:
-        """Merge files into one PDF: many at once"""
+        """Merge PDF files: many at once"""
         ...
 
     @overload
@@ -2428,7 +2428,7 @@ class AsyncRunBatch(Protocol):
         on_update: Optional[Callable[[t.Batch], object]] = None,
         **options: Unpack[RequestOptions],
     ) -> t.Batch:
-        """Delete pages: many at once"""
+        """Delete PDF pages: many at once"""
         ...
 
     @overload
@@ -2454,7 +2454,7 @@ class AsyncRunBatch(Protocol):
         on_update: Optional[Callable[[t.Batch], object]] = None,
         **options: Unpack[RequestOptions],
     ) -> t.Batch:
-        """Rotate pages: many at once"""
+        """Rotate PDF pages: many at once"""
         ...
 
     @overload
@@ -2649,7 +2649,7 @@ class AsyncRunBatch(Protocol):
         on_update: Optional[Callable[[t.Batch], object]] = None,
         **options: Unpack[RequestOptions],
     ) -> t.Batch:
-        """Cut, crop, resize, turn, mute or speed up a video: many at once"""
+        """Edit a video: many at once"""
         ...
 
     @overload
@@ -2688,7 +2688,7 @@ class AsyncRunBatch(Protocol):
         on_update: Optional[Callable[[t.Batch], object]] = None,
         **options: Unpack[RequestOptions],
     ) -> t.Batch:
-        """Read a file's facts: many at once"""
+        """Get file details: many at once"""
         ...
 
     @overload
@@ -2859,7 +2859,7 @@ class StartBatch(Protocol):
     def __call__(
         self, tool: Literal["merge-pdf"], input: t.MergePdfBatchInput, **options: Unpack[RequestOptions]
     ) -> t.Batch:
-        """Merge files into one PDF: many at once"""
+        """Merge PDF files: many at once"""
         ...
 
     @overload
@@ -2901,7 +2901,7 @@ class StartBatch(Protocol):
     def __call__(
         self, tool: Literal["delete-pdf-pages"], input: t.DeletePdfPagesBatchInput, **options: Unpack[RequestOptions]
     ) -> t.Batch:
-        """Delete pages: many at once"""
+        """Delete PDF pages: many at once"""
         ...
 
     @overload
@@ -2915,7 +2915,7 @@ class StartBatch(Protocol):
     def __call__(
         self, tool: Literal["rotate-pdf"], input: t.RotatePdfBatchInput, **options: Unpack[RequestOptions]
     ) -> t.Batch:
-        """Rotate pages: many at once"""
+        """Rotate PDF pages: many at once"""
         ...
 
     @overload
@@ -3026,7 +3026,7 @@ class StartBatch(Protocol):
     def __call__(
         self, tool: Literal["edit-video"], input: t.EditVideoBatchInput, **options: Unpack[RequestOptions]
     ) -> t.Batch:
-        """Cut, crop, resize, turn, mute or speed up a video: many at once"""
+        """Edit a video: many at once"""
         ...
 
     @overload
@@ -3047,7 +3047,7 @@ class StartBatch(Protocol):
     def __call__(
         self, tool: Literal["file-info"], input: t.FileInfoBatchInput, **options: Unpack[RequestOptions]
     ) -> t.Batch:
-        """Read a file's facts: many at once"""
+        """Get file details: many at once"""
         ...
 
     @overload
@@ -3177,7 +3177,7 @@ class AsyncStartBatch(Protocol):
     async def __call__(
         self, tool: Literal["merge-pdf"], input: t.MergePdfBatchInput, **options: Unpack[RequestOptions]
     ) -> t.Batch:
-        """Merge files into one PDF: many at once"""
+        """Merge PDF files: many at once"""
         ...
 
     @overload
@@ -3219,7 +3219,7 @@ class AsyncStartBatch(Protocol):
     async def __call__(
         self, tool: Literal["delete-pdf-pages"], input: t.DeletePdfPagesBatchInput, **options: Unpack[RequestOptions]
     ) -> t.Batch:
-        """Delete pages: many at once"""
+        """Delete PDF pages: many at once"""
         ...
 
     @overload
@@ -3233,7 +3233,7 @@ class AsyncStartBatch(Protocol):
     async def __call__(
         self, tool: Literal["rotate-pdf"], input: t.RotatePdfBatchInput, **options: Unpack[RequestOptions]
     ) -> t.Batch:
-        """Rotate pages: many at once"""
+        """Rotate PDF pages: many at once"""
         ...
 
     @overload
@@ -3344,7 +3344,7 @@ class AsyncStartBatch(Protocol):
     async def __call__(
         self, tool: Literal["edit-video"], input: t.EditVideoBatchInput, **options: Unpack[RequestOptions]
     ) -> t.Batch:
-        """Cut, crop, resize, turn, mute or speed up a video: many at once"""
+        """Edit a video: many at once"""
         ...
 
     @overload
@@ -3365,7 +3365,7 @@ class AsyncStartBatch(Protocol):
     async def __call__(
         self, tool: Literal["file-info"], input: t.FileInfoBatchInput, **options: Unpack[RequestOptions]
     ) -> t.Batch:
-        """Read a file's facts: many at once"""
+        """Get file details: many at once"""
         ...
 
     @overload

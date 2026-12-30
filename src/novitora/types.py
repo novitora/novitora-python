@@ -97,7 +97,21 @@ class ErrorBody(TypedDict):
     error: ErrorDetail
 
 
-class FileObject(TypedDict):
+class _FileObjectLater(TypedDict, total=False):
+    """What came later: an answer you kept from before has none of it."""
+
+    sha256: Optional[str]
+    """The SHA-256 of its bytes, 64 hexadecimal digits: work it out for what you saved or sent, and you know that every
+    byte is right. Keep it, and it shows later that a file is still the same. Null while its bytes are not here, for
+    a file sent in several parts (see `sha256_parts`), and wherever we have no checksum."""
+
+    sha256_parts: Optional[str]
+    """Only for a file sent in several parts: the SHA-256 of the checksums of its parts. Take the SHA-256 of each part,
+    32 bytes each, put them one after the other in the order of `number`, and take the SHA-256 of that. Null for
+    every other file."""
+
+
+class FileObject(_FileObjectLater):
     """A file: one you sent, or one a job made."""
 
     id: str
@@ -158,8 +172,10 @@ class Upload(TypedDict):
     """One for a small file, several for a big one. Send them in any order, up to four at the same time. A PUT ends by
     itself when it brings less than 16 KB a second, or nothing at all for 15 seconds: send that part again. A part
     sent again replaces the first try, until the last one is here. Any answer in the 200s means that we have the
-    part; the PUT that brings the last one also finishes the file, so when it has answered the file is `ready`. The
-    same bytes again are fine, also later. 409: the length is wrong, or the file is complete and these are other
+    part; the PUT that brings the last one also finishes the file, so when it has answered the file is `ready`. With
+    the header `Content-Digest: sha-256=:…:` (RFC 9530, the SHA-256 of the part in base64) we refuse a part that
+    arrived with other bytes than you sent. The same bytes again are fine, also later. 409: the length is wrong, the
+    bytes are not those of `Content-Digest` (send the part again), or the file is complete and these are other
     bytes. 404: the address has run out, or the file is deleted."""
 
     expires_at: str
@@ -339,8 +355,11 @@ class JobWarning(TypedDict):
     The part you asked for reached past the edge, so the result is smaller. - `pages_skipped`: Some of the pages you
     asked for are not in the file. - `signature_broken`: The PDF was signed. The file has changed, so the signature
     no longer holds. Every tool that changes a PDF can give this one, except the two that refuse a signed PDF:
-    `ocr-pdf` and `remove-pdf-watermark`. - `accessibility_tags_lost`: The PDF had tags for screen readers, and the
-    result has lost some or all of them."""
+    `ocr-pdf` and `remove-pdf-watermark`. - `not_verified`: The file's own figures do not prove everything in the
+    result. The message says how much and where, so that you can compare it with the file. Only
+    `read-bank-statement` gives it. - `wrong_ending`: A file is not what its name says, such as a text called
+    `report.pdf`. We go by what is in a file, so it was read as that. The message names the file and both formats. -
+    `accessibility_tags_lost`: The PDF had tags for screen readers, and the result has lost some or all of them."""
 
     message: str
     """For people."""
@@ -1479,8 +1498,9 @@ class ReadBankStatementData(TypedDict):
 
     verification: str
     """How well the rows fit the statement's own balances and sums. `reconciled`: nothing in it says otherwise.
-    `partial`: most of it fits, but some rows do not or have no date, or the closing balance is another one, so have
-    a look. `unverified`: the statement has nothing to check them with."""
+    `partial`: most of it fits, but some rows do not, have no date, or print no balance and nothing else proves
+    them, or the closing balance is another one, so have a look. `unverified`: the statement has nothing to check
+    them with."""
 
     page_count: int
     """How many pages the file has."""
@@ -1508,167 +1528,165 @@ class ConvertInput(TypedDict, total=False):
     to: str
     """The format you want, for example `pdf`. New ones can come; `GET /v1/formats` has them all."""
 
-    from_format: str
-    """What the file is now. Only needed when neither its name nor its content says it (plain text formats), and `html`
-    when a link opens a web page and you really want that page. Normally leave it out: when it is wrong, the job
-    fails with `unsupported_file`, free."""
-
     pages: str
-    """PDF only: the pages to convert, for example `1-3,5` or `4-` (page 4 to the end). The first page is 1. They come
-    in the order of the file, each once. Pages past the end are skipped, with a warning. All pages when left out."""
+    """PDF only: the pages to convert, for example `1-3,5` or `4-` (page 4 to the end), counted from 1. They come in
+    the order of the file, each once. Pages past the end are skipped, with a warning. All pages when left out."""
 
     password: str
     """PDF only: opens a locked PDF. Not needed for one that only forbids printing or copying. The result has no lock
     and no such ban. Never shown again, erased when the job ends."""
 
     quality: int
-    """1 to 100. Higher looks or sounds better and weighs more (pictures, video, sound). Formats that lose nothing,
-    such as `png`, `tiff` and `wav`, have no such option."""
-
-    width: int
-    """Width of the result in pixels (pictures, video). With only one of width and height, the shape is kept; with
-    both, `fit` decides. Bigger than the original works, but adds no detail. At most 256 megapixels in all. A video
-    can be 2 to 7680 pixels wide and high, a `gif` or `webp` made from one 2 to 1280."""
-
-    height: int
-    """Height of the result in pixels (pictures, video)."""
+    """Pictures, video, sound: 1 to 100. Higher looks or sounds better and weighs more. Not for formats that lose
+    nothing, such as `png`, `tiff` and `wav`."""
 
     max_bytes: int
-    """Make the video no bigger than this many bytes: `16000000` for 16 MB. It then decides the quality, so not
-    together with `quality`. Fails with `cannot_fit_size` when that is impossible. For pictures and PDFs use
-    `compress-image` and `compress-pdf`."""
+    """Video: make it no bigger than this many bytes, `16000000` for 16 MB. Not together with `quality`. Fails with
+    `cannot_fit_size` when that is impossible. For pictures and PDFs use `compress-image` and `compress-pdf`."""
+
+    width: int
+    """Pictures, video: width of the result in pixels. With only one of `width` and `height` the shape is kept; with
+    both, `fit` decides. Bigger than the original works, but adds no detail. At most 256 megapixels in all. A video:
+    2 to 7680 each way, a `gif` or `webp` made from one 2 to 1280."""
+
+    height: int
+    """Pictures, video: height of the result in pixels. As with `width`."""
+
+    short_side: int
+    """Video to `mp4` or `webm`: size it by its shorter side, for example 720, whichever way it is held. Not together
+    with `width` or `height`."""
+
+    fit: Literal["contain", "pad", "cover", "fill"]
+    """With both `width` and `height`: `contain` fits inside and keeps the shape, `pad` also fills up to the exact size
+    (see-through in a picture where the format can, otherwise white; black in a video), `cover` fills that size and
+    cuts the edges, `fill` stretches."""
 
     dpi: int
     """Sharpness when a page or a drawing becomes a picture (from `pdf`, `html`, `csv`, `txt`, `svg`, `eps` and Office
-    files). A drawing that is measured in pixels keeps its size at any `dpi`: use `width` or `height` for it."""
+    files). A drawing measured in pixels keeps its size: use `width` or `height` for it."""
 
     color: Literal["color", "gray", "black_white"]
-    """Colours of the result, when a page becomes a picture or a picture becomes a drawing. A drawing knows no `gray`."""
+    """Colours when a page becomes a picture, or a picture becomes a drawing. A drawing knows no `gray`."""
 
-    strip_metadata: bool
-    """Remove camera, place and author details from pictures, also from those that go into a PDF. Colours look the same
-    after it. A mark that says AI made the picture stays, except in `bmp`, `ico`, `icns` and `tga`, which have no
-    place for one. When left out, the details stay in `jpg`, `png`, `webp`, `avif`, `heic`, `jxl`, `tiff` and `psd`."""
+    transparent_color: str
+    """`svg` to `png`: make this colour see-through, for example `#ffffff`."""
+
+    transparency_threshold: float
+    """How close to `transparent_color` still counts."""
 
     auto_orient: bool
-    """Turn a photo the way it was taken."""
+    """Photos: turn them the way they were taken."""
+
+    strip_metadata: bool
+    """Pictures, also those that go into a PDF: remove camera, place and author details. Colours look the same after
+    it. A mark that says AI made the picture stays, except in `bmp`, `ico`, `icns` and `tga`, which have no place
+    for one. When left out, the details stay in `jpg`, `png`, `webp`, `avif`, `heic`, `jxl`, `tiff` and `psd`."""
 
     icon_size: Literal[16, 24, 32, 48, 64, 72, 96, 128, 256]
-    """One size for the icon, in pixels (to `ico`). When left out the icon holds six: 16, 32, 48, 64, 128 and 256."""
+    """To `ico`: one size for the icon, in pixels. When left out the icon holds six: 16, 32, 48, 64, 128 and 256."""
 
     ocr: bool
-    """Read the text on scanned pages (PDF to Word, Excel, CSV or text). Pages that already have text stay as they are."""
+    """PDF to Word, Excel, CSV or text: read the text on scanned pages. Pages that already have text stay as they are."""
 
     language: str
     """Language of the text to read (with `ocr`, and when a picture or a comic becomes text): one, or up to three with
     commas between and the main one first, from `en`, `de`, `fr`, `es`, `pt`, `it`, `id`, `ja` and `zh` (simplified
     Chinese). When left out we choose; today that is English."""
 
-    sheet: str
-    """Only this sheet of a workbook, by its name or its number: `Budget` or `2` (to `csv`). A name counts before a
-    number, so `2026` finds a sheet that is called 2026. Numbers count from the left, without hidden sheets, which
-    you never get. When left out you get every sheet that has something in it, one file each. Fails with
-    `nothing_found` when there is no such sheet, and names those there are."""
-
-    fit_width: bool
-    """Make every sheet as wide as one page, so that no column lands on another page; a wide sheet is turned sideways
-    (Excel and other tables to `pdf`). Without it the file's own print settings count."""
-
     layout: Literal["editable", "exact"]
     """PDF to `docx` or `odt`: easy to edit, or looking exactly the same. A `doc` is always easy to edit."""
 
-    pdfa_level: Literal["1b", "2b", "3b"]
-    """Which PDF/A (to `pdfa`)."""
+    sheet: str
+    """Workbook to `csv`: only this sheet, by its name or its number, `Budget` or `2`. A name counts before a number.
+    Numbers count from the left, without hidden sheets, which are never given. When left out you get every sheet
+    with something in it, one file each. Fails with `nothing_found` when there is no such sheet."""
+
+    fit_width: bool
+    """Excel and other tables to `pdf`: fit all columns of a sheet on one page; a wide sheet is turned sideways.
+    Without it the file's own print settings count."""
 
     page_size: Literal["a4", "a5", "letter"]
-    """Page size when an e-book, a comic or a text file becomes a PDF."""
+    """E-book, comic or text file to `pdf`: the page size."""
 
     page_numbers: bool
-    """Print page numbers when an e-book or a text file becomes a PDF."""
+    """E-book or text file to `pdf`: print page numbers."""
+
+    pdfa_level: Literal["1b", "2b", "3b"]
+    """To `pdfa`: which PDF/A."""
 
     start_seconds: float
-    """Start of the part you want (video, audio). Fails with `outside_file` when the recording is shorter."""
+    """Video, sound: start of the part you want. Fails with `outside_file` when the recording is shorter."""
 
     end_seconds: float
-    """End of the part you want (video, audio), after `start_seconds`. Past the end means the end."""
+    """Video, sound: end of the part you want, after `start_seconds`. Past the end means the end."""
 
     speed: float
-    """Playback speed (video, audio). The pitch stays."""
+    """Video, sound: playback speed. The pitch stays."""
 
     pitch_semitones: float
-    """Move the pitch up, or down when negative, without changing the length (sound to sound). 12 is an octave."""
-
-    crop_x: int
-    """Left edge of the part to keep, in pixels (video)."""
-
-    crop_y: int
-    """Top edge of the part to keep, in pixels (video)."""
-
-    crop_width: int
-    """Width of the part to keep, in pixels (video). Up to the edge when left out. What reaches past the edge is cut
-    off there, with a warning. A part that lies wholly outside the picture fails with `outside_file`."""
-
-    crop_height: int
-    """Height of the part to keep, in pixels (video). As with `crop_width`."""
-
-    frame_rate: int
-    """Frames a second (video to `gif`)."""
-
-    frame_seconds: float
-    """How long each picture shows, in seconds (several pictures in `files` to `gif`)."""
+    """Sound to sound: move the pitch up, or down when negative. The length stays. 12 is an octave."""
 
     rotate: Literal[90, 180, 270]
-    """Turn the video, degrees clockwise (to `mp4`, `webm`)."""
+    """Video to `mp4` or `webm`: turn it, degrees clockwise."""
 
     flip: Literal["horizontal", "vertical"]
-    """Mirror the video (to `mp4`, `webm`)."""
+    """Video to `mp4` or `webm`: mirror it."""
 
-    short_side: int
-    """Size a video by its shorter side, for example 720, whichever way it is held (to `mp4`, `webm`). Not together
-    with `width` or `height`."""
+    crop_x: int
+    """Video: left edge of the part to keep, in pixels."""
 
-    fit: Literal["contain", "pad", "cover", "fill"]
-    """How `width` and `height` work together. `contain` fits inside both and keeps the shape. `pad` does the same and
-    fills up to the exact size (see-through in a picture where the format can, otherwise white; black in a video).
-    `cover` fills the exact size and cuts the edges. `fill` stretches."""
+    crop_y: int
+    """Video: top edge of the part to keep, in pixels."""
+
+    crop_width: int
+    """Video: width of the part to keep, in pixels. Up to the edge when left out. What reaches past the edge is cut off
+    there, with a warning; a part wholly outside the picture fails with `outside_file`."""
+
+    crop_height: int
+    """Video: height of the part to keep, in pixels. As with `crop_width`."""
+
+    frame_rate: int
+    """Video to `gif`: pictures a second."""
+
+    frame_seconds: float
+    """Several pictures in `files` to `gif`: how long each one shows, in seconds."""
 
     video_codec: Literal["h264", "hevc", "av1", "vp9", "copy"]
     """How the picture is packed: `h264`, `hevc` or `av1` to `mp4`, `vp9` or `av1` to `webm`. `copy` leaves it as it
     is, so not together with what changes the picture, its length or its size."""
 
     video_bitrate_kbps: int
-    """Exact bitrate of the picture (video). Not together with `max_bytes`."""
+    """Video: exact bitrate of the picture. Not together with `max_bytes`."""
 
     audio_codec: Literal["aac", "mp3", "opus", "alac"]
     """How the sound is packed: `aac`, `mp3` or `opus` to `mp4`, `aac` or `alac` to `m4a`."""
 
     audio_bitrate_kbps: int
-    """Exact bitrate of the sound (video, audio; not `wav`, `flac` or `aiff`, and not with `audio_codec` = `alac`)."""
+    """Video, sound: exact bitrate of the sound. Not for `wav`, `flac` or `aiff`, and not with `audio_codec` = `alac`."""
 
     audio_channels: Literal[1, 2]
-    """1 makes the sound mono, which is all a speech service needs and half the size as `wav`; 2 is stereo (to sound).
-    As in the file when left out, at most two."""
+    """To sound: 1 is mono, which is all a speech service needs and half the size as `wav`; 2 is stereo. As in the file
+    when left out, at most two."""
 
     sample_rate_hz: Literal[8000, 16000, 22050, 24000, 32000, 44100, 48000]
-    """Sound samples a second (to sound). Speech services want `16000`, a telephone system `8000`. As in the file when
-    left out."""
+    """To sound: samples a second. Speech services want `16000`, a telephone system `8000`. As in the file when left
+    out."""
 
     keep_all_audio: bool
-    """Keep every audio track, not only the first (video)."""
+    """Video: keep every audio track, not only the first."""
 
     keep_subtitles: bool
-    """Keep subtitle tracks (video). Not together with `speed`."""
-
-    transparent_color: str
-    """Make this colour see-through (`svg` to `png`), for example `#ffffff`."""
-
-    transparency_threshold: float
-    """How close to `transparent_color` still counts."""
+    """Video: keep subtitle tracks. Not together with `speed`."""
 
     from_unit: Literal["mm", "inch", "m"]
-    """What one unit in your file means: `stl`, `obj`, `ply`, `off`, `3ds` and `x` do not say it. The model keeps its
-    real size: this does not choose the unit of the result. For `step` and for the formats that count in metres
-    (`glb`, `gltf`, `fbx`, `x3d`, `dae`)."""
+    """3D models: what one unit in your file means, because `stl`, `obj`, `ply`, `off`, `3ds` and `x` do not say it.
+    The model keeps its real size: this does not choose the unit of the result. For `step` and for the formats that
+    count in metres (`glb`, `gltf`, `fbx`, `x3d`, `dae`)."""
+
+    from_format: str
+    """What the file is now. Only needed when neither its name nor its content says it (plain text formats), and `html`
+    when a link opens a web page and you really want that page. Normally leave it out: when it is wrong, the job
+    fails with `unsupported_file`, free."""
 
     file_name: str
     """A name for the result, without its ending: we put the right one on it, and a number when there are several. It
@@ -1823,9 +1841,9 @@ class CompressImageInput(TypedDict, total=False):
     """Height of the result in pixels."""
 
     fit: Literal["contain", "pad", "cover", "fill"]
-    """How `width` and `height` work together. `contain` fits inside both and keeps the shape. `pad` does the same and
-    fills up to the exact size (see-through where the format can, otherwise white). `cover` fills the exact size and
-    cuts the edges. `fill` stretches."""
+    """With both `width` and `height`: `contain` fits inside and keeps the shape, `pad` also fills up to the exact size
+    (see-through where the format can, otherwise white), `cover` fills that size and cuts the edges, `fill`
+    stretches."""
 
     strip_metadata: bool
     """Remove camera, place and author details too, which makes it a little smaller. Colours look the same after it,
@@ -2395,9 +2413,8 @@ class RotatePdfInput(TypedDict, total=False):
     """Degrees clockwise, added to the way each page stands now."""
 
     pages: str
-    """Pages to turn, for example `1-3,5` or `8-` (page 8 to the end). The others stay as they are, and a page named
-    twice is turned once. The first page is 1. Pages past the end are skipped, with a warning. All pages when left
-    out."""
+    """Pages to turn, for example `1-3,5` or `8-` (page 8 to the end), counted from 1. A page named twice is turned
+    once. Pages past the end are skipped, with a warning. All pages when left out."""
 
     password: str
     """Opens a locked PDF. Not needed for one that only forbids printing or copying. The result has no lock and no such
@@ -3399,7 +3416,7 @@ class EditVideoInput(TypedDict, total=False):
 
     crop_width: int
     """Width of the part to keep, in pixels. Up to the edge when left out. What reaches past the edge is cut off there,
-    with a warning. A part that lies wholly outside the picture fails with `outside_file`."""
+    with a warning; a part wholly outside the picture fails with `outside_file`."""
 
     crop_height: int
     """Height of the part to keep, in pixels. As with `crop_width`."""
@@ -3416,8 +3433,8 @@ class EditVideoInput(TypedDict, total=False):
     `height`."""
 
     fit: Literal["contain", "pad", "cover", "fill"]
-    """How `width` and `height` work together. `contain` fits inside both and keeps the shape. `pad` does the same and
-    fills up to the exact size (with black bars). `cover` fills the exact size and cuts the edges. `fill` stretches."""
+    """With both `width` and `height`: `contain` fits inside and keeps the shape, `pad` also fills up to the exact size
+    (with black bars), `cover` fills that size and cuts the edges, `fill` stretches."""
 
     speed: float
     """Playback speed."""
@@ -4052,49 +4069,63 @@ class ConvertBatchInput(TypedDict, total=False):
     to: str
     """The format you want, for example `pdf`. For every file. More under `to` in `ConvertInput`."""
 
-    from_format: str
-    """What the file is now. For every file. More under `from_format` in `ConvertInput`."""
-
     pages: str
-    """PDF only: the pages to convert, for example `1-3,5` or `4-` (page 4 to the end). For every file. More under
-    `pages` in `ConvertInput`."""
+    """PDF only: the pages to convert, for example `1-3,5` or `4-` (page 4 to the end), counted from 1. For every file.
+    More under `pages` in `ConvertInput`."""
 
     password: str
     """PDF only: opens a locked PDF. For every file. More under `password` in `ConvertInput`."""
 
     quality: int
-    """1 to 100. For every file. More under `quality` in `ConvertInput`."""
-
-    width: int
-    """Width of the result in pixels (pictures, video). For every file. More under `width` in `ConvertInput`."""
-
-    height: int
-    """Height of the result in pixels (pictures, video). For every file. More under `height` in `ConvertInput`."""
+    """Pictures, video, sound: 1 to 100. For every file. More under `quality` in `ConvertInput`."""
 
     max_bytes: int
-    """Make the video no bigger than this many bytes: `16000000` for 16 MB. For every file. More under `max_bytes` in
+    """Video: make it no bigger than this many bytes, `16000000` for 16 MB. For every file. More under `max_bytes` in
     `ConvertInput`."""
+
+    width: int
+    """Pictures, video: width of the result in pixels. For every file. More under `width` in `ConvertInput`."""
+
+    height: int
+    """Pictures, video: height of the result in pixels. For every file. More under `height` in `ConvertInput`."""
+
+    short_side: int
+    """Video to `mp4` or `webm`: size it by its shorter side, for example 720, whichever way it is held. For every
+    file. More under `short_side` in `ConvertInput`."""
+
+    fit: Literal["contain", "pad", "cover", "fill"]
+    """With both `width` and `height`: `contain` fits inside and keeps the shape, `pad` also fills up to the exact size
+    (see-through in a picture where the format can, otherwise white; black in a video), `cover` fills that size and
+    cuts the edges, `fill` stretches. For every file. More under `fit` in `ConvertInput`."""
 
     dpi: int
     """Sharpness when a page or a drawing becomes a picture (from `pdf`, `html`, `csv`, `txt`, `svg`, `eps` and Office
     files). For every file. More under `dpi` in `ConvertInput`."""
 
     color: Literal["color", "gray", "black_white"]
-    """Colours of the result, when a page becomes a picture or a picture becomes a drawing. For every file. More under
-    `color` in `ConvertInput`."""
+    """Colours when a page becomes a picture, or a picture becomes a drawing. For every file. More under `color` in
+    `ConvertInput`."""
 
-    strip_metadata: bool
-    """Remove camera, place and author details from pictures, also from those that go into a PDF. For every file. More
-    under `strip_metadata` in `ConvertInput`."""
+    transparent_color: str
+    """`svg` to `png`: make this colour see-through, for example `#ffffff`. For every file. More under
+    `transparent_color` in `ConvertInput`."""
+
+    transparency_threshold: float
+    """How close to `transparent_color` still counts. For every file. More under `transparency_threshold` in
+    `ConvertInput`."""
 
     auto_orient: bool
-    """Turn a photo the way it was taken. For every file. More under `auto_orient` in `ConvertInput`."""
+    """Photos: turn them the way they were taken. For every file. More under `auto_orient` in `ConvertInput`."""
+
+    strip_metadata: bool
+    """Pictures, also those that go into a PDF: remove camera, place and author details. For every file. More under
+    `strip_metadata` in `ConvertInput`."""
 
     icon_size: Literal[16, 24, 32, 48, 64, 72, 96, 128, 256]
-    """One size for the icon, in pixels (to `ico`). For every file. More under `icon_size` in `ConvertInput`."""
+    """To `ico`: one size for the icon, in pixels. For every file. More under `icon_size` in `ConvertInput`."""
 
     ocr: bool
-    """Read the text on scanned pages (PDF to Word, Excel, CSV or text). For every file. More under `ocr` in
+    """PDF to Word, Excel, CSV or text: read the text on scanned pages. For every file. More under `ocr` in
     `ConvertInput`."""
 
     language: str
@@ -4102,111 +4133,96 @@ class ConvertBatchInput(TypedDict, total=False):
     commas between and the main one first, from `en`, `de`, `fr`, `es`, `pt`, `it`, `id`, `ja` and `zh` (simplified
     Chinese). For every file. More under `language` in `ConvertInput`."""
 
-    sheet: str
-    """Only this sheet of a workbook, by its name or its number: `Budget` or `2` (to `csv`). For every file. More under
-    `sheet` in `ConvertInput`."""
-
-    fit_width: bool
-    """Make every sheet as wide as one page, so that no column lands on another page; a wide sheet is turned sideways
-    (Excel and other tables to `pdf`). For every file. More under `fit_width` in `ConvertInput`."""
-
     layout: Literal["editable", "exact"]
     """PDF to `docx` or `odt`: easy to edit, or looking exactly the same. For every file. More under `layout` in
     `ConvertInput`."""
 
-    pdfa_level: Literal["1b", "2b", "3b"]
-    """Which PDF/A (to `pdfa`). For every file. More under `pdfa_level` in `ConvertInput`."""
+    sheet: str
+    """Workbook to `csv`: only this sheet, by its name or its number, `Budget` or `2`. For every file. More under
+    `sheet` in `ConvertInput`."""
+
+    fit_width: bool
+    """Excel and other tables to `pdf`: fit all columns of a sheet on one page; a wide sheet is turned sideways. For
+    every file. More under `fit_width` in `ConvertInput`."""
 
     page_size: Literal["a4", "a5", "letter"]
-    """Page size when an e-book, a comic or a text file becomes a PDF. For every file. More under `page_size` in
-    `ConvertInput`."""
+    """E-book, comic or text file to `pdf`: the page size. For every file. More under `page_size` in `ConvertInput`."""
 
     page_numbers: bool
-    """Print page numbers when an e-book or a text file becomes a PDF. For every file. More under `page_numbers` in
-    `ConvertInput`."""
+    """E-book or text file to `pdf`: print page numbers. For every file. More under `page_numbers` in `ConvertInput`."""
+
+    pdfa_level: Literal["1b", "2b", "3b"]
+    """To `pdfa`: which PDF/A. For every file. More under `pdfa_level` in `ConvertInput`."""
 
     start_seconds: float
-    """Start of the part you want (video, audio). For every file. More under `start_seconds` in `ConvertInput`."""
+    """Video, sound: start of the part you want. For every file. More under `start_seconds` in `ConvertInput`."""
 
     end_seconds: float
-    """End of the part you want (video, audio), after `start_seconds`. For every file. More under `end_seconds` in
+    """Video, sound: end of the part you want, after `start_seconds`. For every file. More under `end_seconds` in
     `ConvertInput`."""
 
     speed: float
-    """Playback speed (video, audio). For every file. More under `speed` in `ConvertInput`."""
+    """Video, sound: playback speed. For every file. More under `speed` in `ConvertInput`."""
 
     pitch_semitones: float
-    """Move the pitch up, or down when negative, without changing the length (sound to sound). For every file. More
-    under `pitch_semitones` in `ConvertInput`."""
-
-    crop_x: int
-    """Left edge of the part to keep, in pixels (video). For every file. More under `crop_x` in `ConvertInput`."""
-
-    crop_y: int
-    """Top edge of the part to keep, in pixels (video). For every file. More under `crop_y` in `ConvertInput`."""
-
-    crop_width: int
-    """Width of the part to keep, in pixels (video). For every file. More under `crop_width` in `ConvertInput`."""
-
-    crop_height: int
-    """Height of the part to keep, in pixels (video). For every file. More under `crop_height` in `ConvertInput`."""
-
-    frame_rate: int
-    """Frames a second (video to `gif`). For every file. More under `frame_rate` in `ConvertInput`."""
+    """Sound to sound: move the pitch up, or down when negative. For every file. More under `pitch_semitones` in
+    `ConvertInput`."""
 
     rotate: Literal[90, 180, 270]
-    """Turn the video, degrees clockwise (to `mp4`, `webm`). For every file. More under `rotate` in `ConvertInput`."""
+    """Video to `mp4` or `webm`: turn it, degrees clockwise. For every file. More under `rotate` in `ConvertInput`."""
 
     flip: Literal["horizontal", "vertical"]
-    """Mirror the video (to `mp4`, `webm`). For every file. More under `flip` in `ConvertInput`."""
+    """Video to `mp4` or `webm`: mirror it. For every file. More under `flip` in `ConvertInput`."""
 
-    short_side: int
-    """Size a video by its shorter side, for example 720, whichever way it is held (to `mp4`, `webm`). For every file.
-    More under `short_side` in `ConvertInput`."""
+    crop_x: int
+    """Video: left edge of the part to keep, in pixels. For every file. More under `crop_x` in `ConvertInput`."""
 
-    fit: Literal["contain", "pad", "cover", "fill"]
-    """How `width` and `height` work together. For every file. More under `fit` in `ConvertInput`."""
+    crop_y: int
+    """Video: top edge of the part to keep, in pixels. For every file. More under `crop_y` in `ConvertInput`."""
+
+    crop_width: int
+    """Video: width of the part to keep, in pixels. For every file. More under `crop_width` in `ConvertInput`."""
+
+    crop_height: int
+    """Video: height of the part to keep, in pixels. For every file. More under `crop_height` in `ConvertInput`."""
+
+    frame_rate: int
+    """Video to `gif`: pictures a second. For every file. More under `frame_rate` in `ConvertInput`."""
 
     video_codec: Literal["h264", "hevc", "av1", "vp9", "copy"]
     """How the picture is packed: `h264`, `hevc` or `av1` to `mp4`, `vp9` or `av1` to `webm`. For every file. More
     under `video_codec` in `ConvertInput`."""
 
     video_bitrate_kbps: int
-    """Exact bitrate of the picture (video). For every file. More under `video_bitrate_kbps` in `ConvertInput`."""
+    """Video: exact bitrate of the picture. For every file. More under `video_bitrate_kbps` in `ConvertInput`."""
 
     audio_codec: Literal["aac", "mp3", "opus", "alac"]
     """How the sound is packed: `aac`, `mp3` or `opus` to `mp4`, `aac` or `alac` to `m4a`. For every file. More under
     `audio_codec` in `ConvertInput`."""
 
     audio_bitrate_kbps: int
-    """Exact bitrate of the sound (video, audio; not `wav`, `flac` or `aiff`, and not with `audio_codec` = `alac`). For
-    every file. More under `audio_bitrate_kbps` in `ConvertInput`."""
+    """Video, sound: exact bitrate of the sound. For every file. More under `audio_bitrate_kbps` in `ConvertInput`."""
 
     audio_channels: Literal[1, 2]
-    """1 makes the sound mono, which is all a speech service needs and half the size as `wav`; 2 is stereo (to sound).
-    For every file. More under `audio_channels` in `ConvertInput`."""
+    """To sound: 1 is mono, which is all a speech service needs and half the size as `wav`; 2 is stereo. For every
+    file. More under `audio_channels` in `ConvertInput`."""
 
     sample_rate_hz: Literal[8000, 16000, 22050, 24000, 32000, 44100, 48000]
-    """Sound samples a second (to sound). For every file. More under `sample_rate_hz` in `ConvertInput`."""
+    """To sound: samples a second. For every file. More under `sample_rate_hz` in `ConvertInput`."""
 
     keep_all_audio: bool
-    """Keep every audio track, not only the first (video). For every file. More under `keep_all_audio` in
+    """Video: keep every audio track, not only the first. For every file. More under `keep_all_audio` in
     `ConvertInput`."""
 
     keep_subtitles: bool
-    """Keep subtitle tracks (video). For every file. More under `keep_subtitles` in `ConvertInput`."""
-
-    transparent_color: str
-    """Make this colour see-through (`svg` to `png`), for example `#ffffff`. For every file. More under
-    `transparent_color` in `ConvertInput`."""
-
-    transparency_threshold: float
-    """How close to `transparent_color` still counts. For every file. More under `transparency_threshold` in
-    `ConvertInput`."""
+    """Video: keep subtitle tracks. For every file. More under `keep_subtitles` in `ConvertInput`."""
 
     from_unit: Literal["mm", "inch", "m"]
-    """What one unit in your file means: `stl`, `obj`, `ply`, `off`, `3ds` and `x` do not say it. For every file. More
-    under `from_unit` in `ConvertInput`."""
+    """3D models: what one unit in your file means, because `stl`, `obj`, `ply`, `off`, `3ds` and `x` do not say it.
+    For every file. More under `from_unit` in `ConvertInput`."""
+
+    from_format: str
+    """What the file is now. For every file. More under `from_format` in `ConvertInput`."""
 
     jobs: Sequence[ConvertInput]
     """A list, when the options differ or a job takes more than one file: up to 1,000. Each entry is exactly what you
@@ -4319,7 +4335,9 @@ class CompressImageBatchInput(TypedDict, total=False):
     """Height of the result in pixels. For every file. More under `height` in `CompressImageInput`."""
 
     fit: Literal["contain", "pad", "cover", "fill"]
-    """How `width` and `height` work together. For every file. More under `fit` in `CompressImageInput`."""
+    """With both `width` and `height`: `contain` fits inside and keeps the shape, `pad` also fills up to the exact size
+    (see-through where the format can, otherwise white), `cover` fills that size and cuts the edges, `fill`
+    stretches. For every file. More under `fit` in `CompressImageInput`."""
 
     strip_metadata: bool
     """Remove camera, place and author details too, which makes it a little smaller. For every file. More under
@@ -4714,8 +4732,8 @@ class RotatePdfBatchInput(TypedDict, total=False):
     `RotatePdfInput`."""
 
     pages: str
-    """Pages to turn, for example `1-3,5` or `8-` (page 8 to the end). For every file. More under `pages` in
-    `RotatePdfInput`."""
+    """Pages to turn, for example `1-3,5` or `8-` (page 8 to the end), counted from 1. For every file. More under
+    `pages` in `RotatePdfInput`."""
 
     password: str
     """Opens a locked PDF. For every file. More under `password` in `RotatePdfInput`."""
@@ -5455,7 +5473,9 @@ class EditVideoBatchInput(TypedDict, total=False):
     `short_side` in `EditVideoInput`."""
 
     fit: Literal["contain", "pad", "cover", "fill"]
-    """How `width` and `height` work together. For every file. More under `fit` in `EditVideoInput`."""
+    """With both `width` and `height`: `contain` fits inside and keeps the shape, `pad` also fills up to the exact size
+    (with black bars), `cover` fills that size and cuts the edges, `fill` stretches. For every file. More under
+    `fit` in `EditVideoInput`."""
 
     speed: float
     """Playback speed. For every file. More under `speed` in `EditVideoInput`."""

@@ -29,7 +29,8 @@ inside() { # <docker options> -- <arguments of build.sh>
   shift
   docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
     --read-only --tmpfs /tmp:exec,mode=1777 --volume "$work/source:/source" --volume "$work/cache:/cache" --workdir /source \
-    --env HOME=/tmp --env TZ=UTC --env LC_ALL=C.UTF-8 --env "SOURCE_DATE_EPOCH=$epoch" "${options[@]}" \
+    --env HOME=/tmp --env TZ=UTC --env LC_ALL=C.UTF-8 --env "SOURCE_DATE_EPOCH=$epoch" \
+    --env "BROKEN_ON_PURPOSE=${BROKEN_ON_PURPOSE:-}" "${options[@]}" \
     "$image" bash scripts/release/build.sh "$@"
 }
 inside -- fetch

@@ -1,0 +1,22 @@
+{
+  "repository": "novitora-python",
+  "package": "novitora",
+  "version": "1.9.0",
+  "commit": "a781416fcc1dbc75ea8178bbd6beb225c5c3e5e8",
+  "files": {
+    "novitora-1.9.0-py3-none-any.whl": "sha256:d90cc306bafda220c09e2b51857a256c679d94687b7a1788a6468a0fdc573d92",
+    "novitora-1.9.0.tar.gz": "sha256:a753581bfb3244d0315aa93fe4dc2ffdb432ec2a1526ba8070e3ead9015e10b2"
+  },
+  "pull_requests": {
+    "34": "a version waits for our yes from outside GitHub before it goes out",
+    "29": "ready handlers for our webhooks, for Flask, Django and FastAPI",
+    "35": "a request says how the calls before it ended, without names, texts or keys, and it can be switched off",
+    "36": "every webhook event has its signed id, and the end of a job is told from the end of a batch"
+  },
+  "new_packages": [],
+  "changed_workflows": [
+    ".github/workflows/release.yml"
+  ],
+  "signed_at": "2026-12-30T10:48:59Z",
+  "key": "novitora-2026-1"
+}

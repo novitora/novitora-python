@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import inspect
 import os
 import re
@@ -40,6 +41,7 @@ import anyio
 import anyio.to_thread
 
 from ._errors import NovitoraError, WebhookVerificationError
+from ._runners import without_our_way
 from ._steps import log
 from ._webhooks import verify_webhook
 
@@ -170,6 +172,7 @@ def handle_webhook(
     :param now: The time in Unix seconds, for tests.
     """
     work = handling(body, headers, handlers, secret, public_keys, endpoint_id, tolerance, store, now, False)
+    del secret, headers, body  # see `without_our_way`
     result: object = None
     failed: Optional[BaseException] = None
     while True:
@@ -205,6 +208,7 @@ async def handle_webhook_async(
     ...     return PlainTextResponse(answer.text, answer.status)
     """
     work = handling(body, headers, handlers, secret, public_keys, endpoint_id, tolerance, store, now, True)
+    del secret, headers, body  # see `without_our_way`
     result: object = None
     failed: Optional[BaseException] = None
     is_stopped = False
@@ -274,7 +278,10 @@ def handling(
     place: Any = store if store is not None else memory
     # An event has one id at every address, and this program has one memory for all of them. What tells them apart is
     # the secret, and the function for whoever gives the secrets of all addresses to each.
-    key: Any = id if store is not None else (id, tuple(secrets or ()), endpoint_id, name_of(function))
+    # It stands there as a hash: many programs log the variables of an error, and nothing here may show them a secret.
+    address = hashlib.sha256("\n".join(secrets or ()).encode()).digest()
+    key: Any = id if store is not None else (id, address, endpoint_id, name_of(function))
+    del secret, secrets, headers, body
 
     began = time.monotonic()
     try:
@@ -313,7 +320,7 @@ def handling(
             "Novitora webhook: your function for %s failed at %s. We send it again.",
             kind,
             id,
-            exc_info=(type(error), error, error.__traceback__),
+            exc_info=(type(error), without_our_way(error), error.__traceback__),
         )
         return WebhookAnswer("The work on this event failed.", 500)
     # The work is done, whatever the store says: another try would do it twice.

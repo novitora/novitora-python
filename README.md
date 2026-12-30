@@ -75,6 +75,23 @@ A tool that is newer than your version of this library works too, by its name.
 
 Text is never read as a path. So an address that a visitor types can never make your server send one of its own files.
 
+### When a visitor fills in the fields
+
+Take the fields you want out of a visitor's form, one by one, and never hand over the form as it is:
+
+```python
+from novitora import File, Novitora
+
+
+def convert_for(client: Novitora, form, upload):
+    return client.run("convert", {"file": File(upload.file, upload.filename), "to": form["to"], "max_credits": 5})
+```
+
+`client.run("convert", dict(form))` would let a stranger set every field. `webhook_url` and `deliver_to` send your
+results to an address of theirs, `max_credits` and `expires_in` are your limits, and `reference` is your own note. Text
+in `file` can be a link that the API fetches, or the id of a file or a job of your team, also one of another visitor. So
+take text only when you mean to, and check that it begins with `https://`.
+
 Several tools for one file? Send it once:
 
 ```python

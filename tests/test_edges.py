@@ -44,8 +44,9 @@ from novitora import (
     save,
     verify_webhook,
 )
+from novitora._clean import safe_name
 from novitora._client import any_call, start_batch_flow
-from novitora._download import name_in, safe_name
+from novitora._download import name_in
 from novitora._errors import make_api_error, retry_after_seconds
 from novitora._files import MOST_JOBS, ONE_REQUEST, Body, Source, form_of, look_at, open_file
 from novitora._steps import (
@@ -443,13 +444,11 @@ class TestNames:
     def test_what_a_header_calls_it(self, header: str, name: Optional[str]) -> None:
         assert name_in(header) == name
 
-    def test_no_name_leads_out_of_its_folder(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("novitora._download.os", SimpleNamespace(name="posix"))
-        names = {"../a": "a", "C:\\b\\c": "c", "a\x00\n\x1f \x20b": "a  b", 'a<:"|?*>': 'a<:"|?*>'}
+    def test_no_name_leads_out_of_its_folder(self) -> None:
+        names = {"../a": "a", "C:\\b\\c": "c", "a\x00\n\x1f \x20b": "a  b", 'a<:"|?*>': "a_______"}
         assert {name: safe_name(name, "result") for name in names} == names
         for name in ("", ".", "..", "a/", "a/..", "\x01", None):
             assert safe_name(name, "result") == "result"
-        monkeypatch.setattr("novitora._download.os", SimpleNamespace(name="nt"))
         assert safe_name('x/a<b>c:d"e|f?g*h', "result") == "a_b_c_d_e_f_g_h"
 
 

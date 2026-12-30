@@ -145,6 +145,48 @@ def render_types(spec: dict[str, Any], calls: list[dict[str, Any]]) -> str:
     return "".join(out).rstrip() + "\n"
 
 
+def check_names(spec: dict[str, Any]) -> None:
+    """The document comes over the network, and its names become names in our code. So each one has to be a plain name: a
+    piece of code would be published with the library. Texts are safe, because they only become comments."""
+
+    def need(what: str, value: object, form: str) -> None:
+        if not isinstance(value, str) or not re.fullmatch(form, value, re.ASCII):
+            fail(f"the document has {what} that is no plain name: {json.dumps(value)}")
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if "$ref" in value and not isinstance(value["$ref"], dict):
+                need("a reference", value["$ref"], r"#/components/\w+/[\w-]+")
+            if "x-data-schema" in value:
+                need("a schema", ref_of(value["x-data-schema"]) or value["x-data-schema"], r"\w+")
+            kinds = value.get("discriminator")
+            for one in (kinds.get("mapping") or {}).values() if isinstance(kinds, dict) else ():
+                need("a reference", one, r"(#/components/schemas/)?\w+")
+        for one in value.values() if isinstance(value, dict) else value if isinstance(value, list) else ():
+            walk(one)
+
+    walk(spec)
+    components = spec["components"]
+    for part in components.values():
+        for name in part:
+            need("a component", name, r"[\w-]+")
+    for name in components["schemas"]:
+        need("a schema", name, r"[A-Za-z]\w*")
+    parameters = list(components.get("parameters", {}).values())
+    for path, methods in spec["paths"].items():
+        need("an address", path, r"(/([\w.-]+|\{[a-z]\w*\}))+")
+        for method, operation in methods.items():
+            if method == "parameters":
+                parameters += operation
+            elif isinstance(operation, dict) and "operationId" in operation:
+                need("a method", method, r"get|put|post|delete|patch|head|options")
+                need("a call", operation["operationId"], r"\w+")
+                parameters += operation.get("parameters", [])
+    for one in parameters:
+        if "$ref" not in one:
+            need("a parameter", one.get("name"), r"[\w-]+" if one.get("in") == "header" else r"[A-Za-z]\w*")
+
+
 def calls_of(spec: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {**operation, "id": operation["operationId"], "method": method.upper(), "path": path}
@@ -232,7 +274,7 @@ def render_resources(spec: dict[str, Any], calls: list[dict[str, Any]], names: d
     out = [
         '"""One method for each call of the API, for both clients."""\n\nfrom __future__ import annotations\n\n',
         "import sys\nfrom typing import TYPE_CHECKING, Optional, Sequence, Union\n\n",
-        "from ._pages import AsyncPages, Pages\nfrom ._steps import Call, RequestOptions, segment\n\n",
+        "from ._pages import AsyncPages, Pages\nfrom ._runners import quiet\nfrom ._steps import Call, RequestOptions, segment\n\n",
         "if sys.version_info >= (3, 11):\n    from typing import Unpack\nelse:\n    from typing_extensions import Unpack\n\n",
         "if TYPE_CHECKING:\n    from . import types as t\n    from ._runners import AsyncRunner, Runner\n\n\n",
     ]
@@ -241,7 +283,7 @@ def render_resources(spec: dict[str, Any], calls: list[dict[str, Any]], names: d
         # ``list`` as a method would hide the built-in one inside the class, so it stands last.
         ordered = sorted(methods, key=lambda one: one[0] == "list")
         out.append(
-            f"class {name}:\n    def __init__(self, client: {runner}) -> None:\n        self._client = client\n\n"
+            f"@quiet\nclass {name}:\n    def __init__(self, client: {runner}) -> None:\n        self._client = client\n\n"
         )
         out.append("\n".join(text for _, text in ordered) + "\n\n")
     return "".join(out).rstrip() + "\n"
@@ -332,6 +374,7 @@ def main(arguments: set[str]) -> None:
     if "--fetch" in arguments:
         SPEC.write_text(fetch(), encoding="utf-8")
     spec = json.loads(SPEC.read_text(encoding="utf-8"))
+    check_names(spec)
     calls = calls_of(spec)
     files = {
         "types.py": render_types(spec, calls),

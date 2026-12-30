@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING, Any, AsyncIterator, Generator, Generic, Iterator, List, Optional, TypeVar
+from typing import TYPE_CHECKING, Any, AsyncIterator, Generator, Generic, Iterator, List, Optional, Set, TypeVar
 
+from ._errors import NovitoraError
 from ._steps import Call, RequestOptions
 
 if sys.version_info >= (3, 11):
@@ -27,7 +28,17 @@ class Page(TypedDict, Generic[T]):
     """Leads to the next page; None on the last one."""
 
 
-def turned(call: Call, cursor: str) -> Call:
+def listed(page: Any) -> Any:
+    if isinstance(page.get("data"), list):
+        return page
+    del page  # see `without_our_way`: who knows what a strange answer holds?
+    raise NovitoraError("This came instead of a list: an answer without `data`.")
+
+
+def turned(call: Call, cursor: object, seen: Set[str]) -> Call:
+    if str(cursor) in seen:
+        raise NovitoraError("The list leads to the same page again.")  # it would go on for ever
+    seen.add(str(cursor))
     return Call(call.method, call.path, query={**call.query, "cursor": cursor}, auth=call.auth)
 
 
@@ -45,16 +56,18 @@ class Pages(Generic[T]):
         self._options = options
 
     def page(self) -> Page[T]:
-        return self._client.json(self._call, self._options)
+        return listed(self._client.json(self._call, self._options))
 
     def __iter__(self) -> Iterator[T]:
         page = self.page()
+        seen: Set[str] = set()
         while True:
             yield from page["data"]
-            cursor = page["next_cursor"]
+            cursor = page.get("next_cursor")
             if not cursor:
                 return
-            page = self._client.json(turned(self._call, cursor), self._options)
+            del page  # see `without_our_way`: an error of the next one would show its links
+            page = listed(self._client.json(turned(self._call, cursor, seen), self._options))
 
 
 class AsyncPages(Generic[T]):
@@ -71,17 +84,20 @@ class AsyncPages(Generic[T]):
         self._options = options
 
     async def page(self) -> Page[T]:
-        return await self._client.json(self._call, self._options)
+        return listed(await self._client.json(self._call, self._options))
 
     def __await__(self) -> Generator[Any, Any, Page[T]]:
         return self.page().__await__()
 
     async def __aiter__(self) -> AsyncIterator[T]:
         page = await self.page()
+        seen: Set[str] = set()
         while True:
             for one in page["data"]:
                 yield one
-            cursor = page["next_cursor"]
+                del one
+            cursor = page.get("next_cursor")
             if not cursor:
                 return
-            page = await self._client.json(turned(self._call, cursor), self._options)
+            del page
+            page = listed(await self._client.json(turned(self._call, cursor, seen), self._options))

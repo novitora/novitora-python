@@ -14,6 +14,7 @@ import re
 import socket
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 import uuid
@@ -457,6 +458,51 @@ async def test_a_call_that_is_stopped_gives_the_event_back() -> None:
         # Stopped when the work was done: another try would do it twice.
         await handle_webhook_async(*signed(event()), {"job.succeeded": finished}, store=store)
     assert [state for state, _ in store.kept.values()] == ["done"]
+
+
+def variables_of(error: BaseException | None) -> str:
+    """What a program that watches for errors would send away with this one."""
+    found: List[str] = []
+    while error:
+        for frame, _ in traceback.walk_tb(error.__traceback__):
+            if frame.f_code.co_filename != __file__:
+                found += [f"{name} = {value!r}" for name, value in frame.f_locals.items()]
+        error = error.__cause__ or error.__context__
+    return "\n".join(found)
+
+
+def test_no_error_shows_the_secret(handle: Callable[..., WebhookAnswer], caplog: pytest.LogCaptureFixture) -> None:
+    def fail(job: Any) -> None:
+        raise RuntimeError("no")
+
+    handle(*signed(event()), {"job.succeeded": fail}, secret=SECRET)
+    handle(*signed(event()), {"job.succeeded": fail})
+    assert len(caplog.records) == 2
+    for record in caplog.records:
+        assert record.exc_info
+        assert "fail" in "".join(traceback.format_exception(*record.exc_info))
+        assert SECRET not in variables_of(record.exc_info[1])
+
+
+async def test_a_stop_shows_no_secret_either() -> None:
+    def interrupted(job: Any) -> None:
+        raise KeyboardInterrupt
+
+    async def stopped(job: Any) -> None:
+        raise asyncio.CancelledError
+
+    with pytest.raises(KeyboardInterrupt) as first:
+        handle_webhook(*signed(event()), {"job.succeeded": interrupted}, secret=SECRET)
+    with pytest.raises(asyncio.CancelledError) as second:
+        await handle_webhook_async(*signed(event()), {"job.succeeded": stopped}, secret=SECRET)
+    for error in (first.value, second.value):
+        assert SECRET not in variables_of(error)
+
+
+def test_the_memory_holds_no_secret() -> None:
+    assert handle_webhook(*signed(event()), {"job.succeeded": lambda job: None}).status == 200
+    assert _webhook_handler.memory.events
+    assert SECRET not in repr(_webhook_handler.memory.events)
 
 
 def test_what_went_wrong_stands_in_the_log_alone(

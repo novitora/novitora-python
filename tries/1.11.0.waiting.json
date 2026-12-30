@@ -1,0 +1,15 @@
+{
+  "kind": "try",
+  "package": "novitora",
+  "version": "1.11.0",
+  "source": "waiting",
+  "files": {
+    "novitora-1.11.0-py3-none-any.whl": "sha256:07ec95edfee8b42f65b38fd4b95ee90b59a0baccf2d166e31831e2d32eed35d2",
+    "novitora-1.11.0.tar.gz": "sha256:81ff4c9218bb09e0fbe33b26973e68175f2cdda5440db1067584938877476936"
+  },
+  "result": "green",
+  "says": "",
+  "started_at": "2026-12-30T22:32:26Z",
+  "seconds": 12,
+  "key": "novitora-2026-1"
+}

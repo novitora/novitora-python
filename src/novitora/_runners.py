@@ -9,6 +9,7 @@ Nothing else knows which library sends the requests, and none of its types is pu
 from __future__ import annotations
 
 import errno
+import functools
 import inspect
 import os
 import socket
@@ -22,6 +23,7 @@ from types import TracebackType
 from typing import (
     Any,
     AsyncIterator,
+    Callable,
     Dict,
     Generator,
     Iterator,
@@ -41,9 +43,10 @@ import anyio.to_thread
 import certifi
 import httpx2
 
-from ._errors import NovitoraError, about_file
+from ._errors import APIConnectionError, NovitoraError, about_file
 from ._files import Body
 from ._steps import (
+    LARGEST_ANSWER,
     Answer,
     Ask,
     Broken,
@@ -63,8 +66,10 @@ from ._steps import (
 )
 
 T = TypeVar("T")
+Kind = TypeVar("Kind")
 C = TypeVar("C", httpx2.Client, httpx2.AsyncClient)
 
+OURS = __name__.partition(".")[0]
 AT_ONCE = 4
 """Parts of files sent at the same time, over all runs of a client. With more of them on a slow line, each would be so
 slow that it runs into its time limit."""
@@ -145,6 +150,30 @@ class Stream(httpx2.SyncByteStream, httpx2.AsyncByteStream):
             yield chunk
 
 
+class Arriving(httpx2.SyncByteStream, httpx2.AsyncByteStream):
+    """An answer on its way here. The time is looked at before it is unpacked: of a packed one nothing may come out."""
+
+    def __init__(self, response: httpx2.Response, clock: Clock) -> None:
+        self.stream: Any = response.stream
+        self.clock = clock
+
+    def __iter__(self) -> Iterator[bytes]:
+        for chunk in self.stream:
+            self.clock.check()
+            yield chunk
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for chunk in self.stream:
+            self.clock.check()
+            yield chunk
+
+    def close(self) -> None:
+        self.stream.close()
+
+    async def aclose(self) -> None:
+        await self.stream.aclose()
+
+
 class Quiet(httpx2.URL):
     """The address of an upload or a result. Whoever knows it has the file, so the library's log gets the start only."""
 
@@ -198,6 +227,55 @@ def forget_the_way(error: Optional[BaseException], done: Set[int]) -> bool:
     return own is not None
 
 
+def without_our_way(error: NovitoraError) -> NovitoraError:
+    """Takes our own part out of how an error came here, and out of what led to it. Many programs log the variables of
+    an error, and ours hold the headers and the input of a call, and links that open a result. What a function of the
+    caller's did stays."""
+    waiting: List[Optional[BaseException]] = [error]
+    done: Set[int] = set()
+    while waiting:
+        one = waiting.pop()
+        if one is None or id(one) in done:
+            continue
+        done.add(id(one))
+        part = one.__traceback__
+        while part is not None and str(part.tb_frame.f_globals.get("__name__")).partition(".")[0] == OURS:
+            part = part.tb_next
+        one.__traceback__ = part
+        waiting += [one.__cause__, one.__context__]
+    return error
+
+
+def _quiet(method: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(method)
+    def now(*args: Any, **named: Any) -> Any:
+        try:
+            return method(*args, **named)
+        except NovitoraError as problem:
+            raise without_our_way(problem)  # noqa: B904
+        finally:
+            del args, named
+
+    @functools.wraps(method)
+    async def later(*args: Any, **named: Any) -> Any:
+        work = method(*args, **named)
+        del args, named
+        try:
+            return await work
+        except NovitoraError as problem:
+            raise without_our_way(problem)  # noqa: B904
+
+    return later if inspect.iscoroutinefunction(method) else now
+
+
+def quiet(kind: Type[Kind]) -> Type[Kind]:
+    """Lets no error show what a method of the class was given: a key, a password, a link. See `without_our_way`."""
+    for name, method in list(vars(kind).items()):
+        if inspect.isfunction(method) and (name == "__init__" or not name.startswith("_")):
+            setattr(kind, name, _quiet(method))
+    return kind
+
+
 REFUSED = (errno.ECONNREFUSED, errno.EHOSTUNREACH, errno.ENETUNREACH, errno.ETIMEDOUT)
 REFUSED_ON_WINDOWS = (121, 1225, 1231, 1232)
 """The same four, as an event loop hears them there: ``winerror`` has them, and ``errno`` says only 22."""
@@ -237,6 +315,13 @@ def plainly() -> Generator[None, None, None]:
             raise
         late = isinstance(error, (httpx2.TimeoutException, Late))
         raise Late("it took too long") if late else Broken(reason_of(error)) from error
+
+
+def too_big(response: httpx2.Response) -> List[bytes]:
+    """What counts of an answer that is bigger than any of the API's: of an error, its status."""
+    if response.is_success:
+        raise APIConnectionError("An answer came that is too big to be the API's.")
+    return []
 
 
 class Gate:
@@ -300,7 +385,9 @@ class Runner:
             self.close()
 
     def json(self, call: Call, options: RequestOptions) -> Any:
-        return self.run(send_json(self.settings, call, options))
+        flow = send_json(self.settings, call, options)
+        del call, options  # see `without_our_way`
+        return self.run(flow)
 
     def run(self, flow: Flow[T]) -> T:
         value: Any = None
@@ -311,6 +398,8 @@ class Runner:
                     step = flow.send(value) if error is None else flow.throw(error)
                 except StopIteration as done:
                     return done.value
+                except NovitoraError as problem:
+                    raise without_our_way(problem)  # noqa: B904
                 value, error = None, None
                 try:
                     value = self.do(step)
@@ -346,15 +435,20 @@ class Runner:
         http = self.open().http
         with plainly():
             response = http.send(request_of(http, step, clock), stream=True, follow_redirects=False)
+            response.stream = Arriving(response, clock)
             headers = dict(response.headers)
             if step.stream and response.is_success:
                 clock.opened()
                 return Answer(response.status_code, headers, b"", response, response.iter_bytes())
             chunks: List[bytes] = []
+            size = 0
             try:
                 for chunk in response.iter_bytes():
-                    clock.check()
                     chunks.append(chunk)
+                    size += len(chunk)
+                    if size > LARGEST_ANSWER:
+                        chunks = too_big(response)
+                        break
             finally:
                 response.close()
         return Answer(response.status_code, headers, b"".join(chunks))
@@ -425,7 +519,9 @@ class AsyncRunner:
             await home.http.aclose()
 
     async def json(self, call: Call, options: RequestOptions) -> Any:
-        return await self.run(send_json(self.settings, call, options))
+        flow = send_json(self.settings, call, options)
+        del call, options
+        return await self.run(flow)
 
     async def run(self, flow: Flow[T]) -> T:
         value: Any = None
@@ -436,6 +532,8 @@ class AsyncRunner:
                     step = flow.send(value) if error is None else flow.throw(error)
                 except StopIteration as done:
                     return done.value
+                except NovitoraError as problem:
+                    raise without_our_way(problem)  # noqa: B904
                 value, error = None, None
                 try:
                     value = await self.do(step)
@@ -469,15 +567,20 @@ class AsyncRunner:
         http = self.open().http
         with plainly():
             response = await http.send(request_of(http, step, clock), stream=True, follow_redirects=False)
+            response.stream = Arriving(response, clock)
             headers = dict(response.headers)
             if step.stream and response.is_success:
                 clock.opened()
                 return Answer(response.status_code, headers, b"", response, response.aiter_bytes())
             chunks: List[bytes] = []
+            size = 0
             try:
                 async for chunk in response.aiter_bytes():
-                    clock.check()
                     chunks.append(chunk)
+                    size += len(chunk)
+                    if size > LARGEST_ANSWER:
+                        chunks = too_big(response)
+                        break
             finally:
                 await response.aclose()
         return Answer(response.status_code, headers, b"".join(chunks))

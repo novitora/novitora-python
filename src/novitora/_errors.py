@@ -11,6 +11,8 @@ import time
 from functools import cache
 from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple, Type, cast
 
+from ._clean import one_line, text_in
+
 if TYPE_CHECKING:
     from .types import Batch, Job
 
@@ -25,6 +27,10 @@ class NovitoraError(Exception):
     idempotency_key: Optional[str] = None
     """The repeat key of the call that failed, yours or the one the library made. Nobody can tell whether a lost answer
     stood for a job: make the same call again with this ``idempotency_key``, and it is done and paid once."""
+
+    def __init__(self, *args: object) -> None:
+        # Some of its words can come from somebody else: from a server, or from the name of a file.
+        super().__init__(*(one_line(one) if isinstance(one, str) else one for one in args))
 
     @property
     def message(self) -> str:
@@ -126,16 +132,18 @@ class APIError(NovitoraError):
         error = cast(Dict[str, Any], body).get("error") if isinstance(body, dict) else None
         detail = cast(Dict[str, Any], error) if isinstance(error, dict) else {}
         rest = f": {quoted(body)}" if isinstance(body, str) and body else ""
-        super().__init__(detail.get("message") or f"The API answered {status}{rest}")
+        super().__init__(text_in(detail.get("message")) or f"The API answered {status}{rest}")
         self.status = status
         self.body = body
         self.headers = headers
-        self.code = detail.get("code")
-        self.param = detail.get("param")
+        self.code = text_in(detail.get("code"))
+        self.param = text_in(detail.get("param"))
         retryable = detail.get("retryable")
         self.retryable = retryable if isinstance(retryable, bool) else did_nothing(status) or is_broken(status)
-        self.docs_url = detail.get("docs_url")
-        self.request_id = detail.get("request_id") or headers.get("request-id") or headers.get("cf-ray")
+        self.docs_url = text_in(detail.get("docs_url"))
+        self.request_id = text_in(detail.get("request_id")) or text_in(
+            headers.get("request-id") or headers.get("cf-ray")
+        )
         self.retry_after = retry_after_seconds(headers)
 
 
@@ -219,11 +227,12 @@ class JobFailedError(NovitoraError):
     """True only when the same request can work later."""
 
     def __init__(self, job: Job) -> None:
-        error: Mapping[str, Any] = job.get("error") or {}
-        super().__init__(error.get("message") or f"The job {job.get('id')} ended as {job.get('status')}.")
+        given: Any = job.get("error")
+        error = cast(Dict[str, Any], given) if isinstance(given, dict) else {}
+        super().__init__(text_in(error.get("message")) or f"The job {job.get('id')} ended as {job.get('status')}.")
         self.job = job  # pyright: ignore[reportIncompatibleVariableOverride]
-        self.code = error.get("code") or ("job_canceled" if job.get("status") == "canceled" else "unknown")
-        self.param = error.get("param")
+        self.code = text_in(error.get("code")) or ("job_canceled" if job.get("status") == "canceled" else "unknown")
+        self.param = text_in(error.get("param"))
         self.retryable = bool(error.get("retryable"))
 
 

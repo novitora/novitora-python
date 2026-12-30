@@ -10,6 +10,7 @@ import sys
 from typing import TYPE_CHECKING, Optional, Sequence, Union
 
 from ._pages import AsyncPages, Pages
+from ._runners import quiet
 from ._steps import Call, RequestOptions, segment
 
 if sys.version_info >= (3, 11):
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from ._runners import AsyncRunner, Runner
 
 
+@quiet
 class Account:
     def __init__(self, client: Runner) -> None:
         self._client = client
@@ -31,6 +33,7 @@ class Account:
         return self._client.json(Call("GET", "/v1/account"), options)
 
 
+@quiet
 class AsyncAccount:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -40,6 +43,7 @@ class AsyncAccount:
         return await self._client.json(Call("GET", "/v1/account"), options)
 
 
+@quiet
 class AsyncBatches:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -94,6 +98,7 @@ class AsyncBatches:
         )
 
 
+@quiet
 class AsyncDeliveries:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -138,6 +143,7 @@ class AsyncDeliveries:
         )
 
 
+@quiet
 class AsyncFiles:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -155,6 +161,7 @@ class AsyncFiles:
         return await self._client.json(Call("DELETE", f"/v1/files/{segment(id)}"), options)
 
 
+@quiet
 class AsyncFonts:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -174,6 +181,7 @@ class AsyncFonts:
         return AsyncPages(self._client, Call("GET", "/v1/fonts", query={"limit": limit, "cursor": cursor}), options)
 
 
+@quiet
 class AsyncFormats:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -187,6 +195,7 @@ class AsyncFormats:
         )
 
 
+@quiet
 class AsyncJobs:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -259,6 +268,7 @@ class AsyncJobs:
         )
 
 
+@quiet
 class AsyncPasses:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -272,6 +282,7 @@ class AsyncPasses:
         return await self._client.json(Call("DELETE", f"/v1/passes/{segment(id)}"), options)
 
 
+@quiet
 class AsyncTools:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -294,6 +305,7 @@ class AsyncTools:
         return AsyncPages(self._client, Call("GET", "/v1/tools", query={"accepts": accepts}, auth=False), options)
 
 
+@quiet
 class AsyncWebhooks:
     def __init__(self, client: AsyncRunner) -> None:
         self._client = client
@@ -337,6 +349,7 @@ class AsyncWebhooks:
         return AsyncPages(self._client, Call("GET", "/v1/webhooks", query={"limit": limit, "cursor": cursor}), options)
 
 
+@quiet
 class Batches:
     def __init__(self, client: Runner) -> None:
         self._client = client
@@ -391,6 +404,7 @@ class Batches:
         )
 
 
+@quiet
 class Deliveries:
     def __init__(self, client: Runner) -> None:
         self._client = client
@@ -435,6 +449,7 @@ class Deliveries:
         )
 
 
+@quiet
 class Files:
     def __init__(self, client: Runner) -> None:
         self._client = client
@@ -452,6 +467,7 @@ class Files:
         return self._client.json(Call("DELETE", f"/v1/files/{segment(id)}"), options)
 
 
+@quiet
 class Fonts:
     def __init__(self, client: Runner) -> None:
         self._client = client
@@ -471,6 +487,7 @@ class Fonts:
         return Pages(self._client, Call("GET", "/v1/fonts", query={"limit": limit, "cursor": cursor}), options)
 
 
+@quiet
 class Formats:
     def __init__(self, client: Runner) -> None:
         self._client = client
@@ -484,6 +501,7 @@ class Formats:
         )
 
 
+@quiet
 class Jobs:
     def __init__(self, client: Runner) -> None:
         self._client = client
@@ -556,6 +574,7 @@ class Jobs:
         )
 
 
+@quiet
 class Passes:
     def __init__(self, client: Runner) -> None:
         self._client = client
@@ -569,6 +588,7 @@ class Passes:
         return self._client.json(Call("DELETE", f"/v1/passes/{segment(id)}"), options)
 
 
+@quiet
 class Tools:
     def __init__(self, client: Runner) -> None:
         self._client = client
@@ -591,6 +611,7 @@ class Tools:
         return Pages(self._client, Call("GET", "/v1/tools", query={"accepts": accepts}, auth=False), options)
 
 
+@quiet
 class Webhooks:
     def __init__(self, client: Runner) -> None:
         self._client = client

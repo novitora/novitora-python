@@ -227,3 +227,89 @@ test("nothing fetches a stranger's program", () => {
   assert.equal(checkScript("stage-npm.sh", "npm install a", { handsOver: true }).length, 1);
   assert.deepEqual(checkScript("stage-npm.sh", 'npm stage publish "$tarball"', { handsOver: true }), []);
 });
+
+test("only a pinned reusable workflow of ours is allowed, with the same commit input", () => {
+  const sha = "a".repeat(40);
+  const other = "b".repeat(40);
+  const calling = (uses, commit) => `name: CI
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  call:
+    uses: ${uses}
+    permissions:
+      contents: read
+${commit === undefined ? "" : `    with:\n      commit: ${commit}\n`}`;
+  const ciLock = "'.github/workflows/ci.yml':";
+  assert.deepEqual(
+    checkWorkflow(
+      "ci.yml",
+      calling(`novitora/novitora-test-server/.github/workflows/everywhere.yml@${sha}`, sha),
+      ciLock,
+    ),
+    [],
+  );
+  assert.deepEqual(checkWorkflow("ci.yml", calling("$/.github/workflows/ci.yml"), ciLock), []);
+  assert.match(
+    checkWorkflow(
+      "ci.yml",
+      calling(`novitora/novitora-test-server/.github/workflows/everywhere.yml@${sha}`, other),
+      ciLock,
+    ).join("\n"),
+    /commit input does not match/,
+  );
+  assert.match(
+    checkWorkflow(
+      "ci.yml",
+      calling(`novitora/novitora-test-server/.github/workflows/everywhere.yml@${sha}`),
+      ciLock,
+    ).join("\n"),
+    /commit input does not match/,
+  );
+  assert.match(
+    checkWorkflow(
+      "ci.yml",
+      calling("novitora/novitora-test-server/.github/workflows/everywhere.yml@main", sha),
+      ciLock,
+    ).join("\n"),
+    /not a pinned one of ours/,
+  );
+  assert.match(
+    checkWorkflow("ci.yml", calling(`stranger/repo/.github/workflows/everywhere.yml@${sha}`, sha), ciLock).join("\n"),
+    /not a pinned one of ours/,
+  );
+});
+
+test("hand-over in release.yml cannot accept a skipped job without inputs.trial", () => {
+  const handOver = (condition) => `name: Release
+on: push
+permissions: {}
+jobs:
+  hand-over:
+    runs-on: ubuntu-latest
+    if: "${condition}"
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+`;
+  assert.deepEqual(
+    checkWorkflow(
+      "release.yml",
+      handOver("needs.everywhere.result == 'success' || (inputs.trial && needs.everywhere.result == 'skipped')"),
+      lock,
+    ),
+    [],
+  );
+  assert.match(
+    checkWorkflow(
+      "release.yml",
+      handOver("needs.everywhere.result == 'success' || needs.everywhere.result == 'skipped'"),
+      lock,
+    ).join("\n"),
+    /accepts a skipped job without inputs\.trial/,
+  );
+});

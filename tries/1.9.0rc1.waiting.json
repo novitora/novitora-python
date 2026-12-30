@@ -4,12 +4,12 @@
   "version": "1.9.0rc1",
   "source": "waiting",
   "files": {
-    "novitora-1.9.0rc1-py3-none-any.whl": "sha256:1a5062328eb05421a9d3d5db5e7da58d8724a592508edd77ea9a8d88b3c2fd52",
-    "novitora-1.9.0rc1.tar.gz": "sha256:7cedf426ef312fa6e088bf5de14fd020352ab14a8bfe89a0949f6b5e16c5e531"
+    "novitora-1.9.0rc1-py3-none-any.whl": "sha256:aa0fce731ee4ae3d9e2ac0129240dd6a66661e1fa5524e2a0a1a3ea699e4cb8b",
+    "novitora-1.9.0rc1.tar.gz": "sha256:22bc67e020413d4219d3ee4d2bc2715e022a11390ada2cc6dae10b2580bd20ff"
   },
-  "result": "red",
-  "says": "RuntimeError: broken on purpose",
-  "started_at": "2026-12-30T09:49:31Z",
-  "seconds": 6,
+  "result": "green",
+  "says": "",
+  "started_at": "2026-12-30T09:58:02Z",
+  "seconds": 16,
   "key": "novitora-2026-1"
 }

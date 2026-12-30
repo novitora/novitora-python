@@ -6,9 +6,21 @@ from __future__ import annotations
 import math
 import re
 import ssl
-import sys
 from time import monotonic
-from typing import TYPE_CHECKING, Any, Callable, Literal, Mapping, Optional, Tuple, TypeVar, Union, cast, overload
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Literal,
+    Mapping,
+    Optional,
+    Tuple,
+    TypeVar,
+    Union,
+    Unpack,
+    cast,
+    overload,
+)
 
 from ._download import AsyncDownload, Download, DownloadSource, open_download
 from ._errors import (
@@ -65,11 +77,6 @@ from ._steps import (
     send,
     send_json,
 )
-
-if sys.version_info >= (3, 11):
-    from typing import Unpack
-else:
-    from typing_extensions import Unpack
 
 if TYPE_CHECKING:
     from . import types as t

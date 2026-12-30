@@ -259,7 +259,7 @@ def test_the_key_and_the_input_are_in_no_variable_of_an_error(serve: Serve) -> N
         async with AsyncNovitora(api_key=KEY, base_url="http://api.test", proxy=server.url) as client:
             await asyncio.wait_for(client.run("protect-pdf", {"open_password": "never-log-this"}), 0.3)
 
-    with pytest.raises(asyncio.TimeoutError) as caught:
+    with pytest.raises(TimeoutError) as caught:
         asyncio.run(stopped())
     requests = 0
     for error in [*failing(serve), caught.value]:

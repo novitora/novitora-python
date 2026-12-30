@@ -11,7 +11,7 @@ documents, images, audio and video from your own code. With and without `asyncio
 pip install novitora
 ```
 
-Python 3.10 or later. Take 3.11 or later if you can: for 3.10 nobody mends security holes any more.
+Python 3.11 or later.
 
 ## Start
 

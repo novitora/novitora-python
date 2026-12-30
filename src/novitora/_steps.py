@@ -35,6 +35,7 @@ from typing import (
     Sequence,
     Set,
     Tuple,
+    TypedDict,
     TypeGuard,
     TypeVar,
     Union,
@@ -54,11 +55,6 @@ from ._errors import (
     retry_after_seconds,
 )
 from ._version import __version__
-
-if sys.version_info >= (3, 11):
-    from typing import TypedDict
-else:
-    from typing_extensions import TypedDict
 
 if TYPE_CHECKING:
     from ._files import Body

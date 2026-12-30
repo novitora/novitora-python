@@ -65,7 +65,7 @@ def main() -> None:
     stray = [n for n in names if not wheel_files.match(n)]
     if stray:
         fail(f"files that should not ship in the wheel: {', '.join(stray)}")
-    for header in (f"Version: {version}", "Requires-Python: >=3.10", "License-Expression: MIT"):
+    for header in (f"Version: {version}", "Requires-Python: >=3.11", "License-Expression: MIT"):
         if header not in metadata:
             fail(f"wheel METADATA lacks '{header}'")
     if "# Novitora Python library" not in metadata:
@@ -79,7 +79,7 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="novitora-dist-") as scratch:
         venv = Path(scratch) / "venv"
-        subprocess.run(["uv", "venv", "--quiet", "--python", "3.10", str(venv)], check=True)
+        subprocess.run(["uv", "venv", "--quiet", "--python", "3.11", str(venv)], check=True)
         python = venv / "bin" / "python"
         # The dependencies come from uv.lock with their hashes and the wheel brings none of its own, so the check
         # never runs a package the lock does not pin; `uv pip check` then proves the lock covers the wheel's needs.
@@ -100,7 +100,7 @@ def main() -> None:
     if imported != version:
         fail(f"the installed wheel reports version {imported}, expected {version}")
 
-    print(f"dist-check: {wheels[0].name} and {sdists[0].name} ok, {len(names)} wheel files, imports on Python 3.10")
+    print(f"dist-check: {wheels[0].name} and {sdists[0].name} ok, {len(names)} wheel files, imports on Python 3.11")
 
 
 if __name__ == "__main__":

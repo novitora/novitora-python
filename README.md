@@ -199,37 +199,111 @@ For `batches.run()` it is `error.batch` and `batches.wait(error.batch)`.
 ## Webhooks
 
 ```python
-import os
-
 from flask import Flask, request
-from novitora import WebhookVerificationError, verify_webhook
+from novitora import handle_webhook
 
 app = Flask(__name__)
 
 
-@app.post("/hooks/novitora")
-def novitora_hook():
-    try:
-        event = verify_webhook(request.get_data(), request.headers, secret=os.environ["NOVITORA_WEBHOOK_SECRET"])
-    except WebhookVerificationError:
-        return "no", 400
-    if event["type"] == "job.succeeded":
-        print(event["data"]["id"], event["data"]["download_url"])
-    return "ok"
+def finished(job):
+    print(job["id"], job["download_url"])
+
+
+@app.post("/novitora")
+def novitora_webhook():
+    return handle_webhook(request.get_data(), request.headers, {"job.succeeded": finished})
 ```
 
-Give it the body as it arrived, before anything parses it: `request.get_data()` in Flask, `request.body` in Django,
-`await request.body()` in FastAPI. The same event can come twice, so skip an `id` you have had.
+It reads `NOVITORA_WEBHOOK_SECRET`, checks the signature and skips an event it had before. When your function raises, we
+send the event again. We wait 15 seconds for the answer, so put long work into a queue.
 
-`client.webhooks.create({"url": …, "events": …})` makes a webhook that hears about all your jobs. Its `secret` is in that
-answer and is not shown again. To hear about a single job, name an address in its `webhook_url`: those calls are signed
-with another secret, the one in `client.jobs.webhook_secret()`.
+<details>
+<summary>FastAPI</summary>
 
-A batch calls its `webhook_url` once, at its end. For a type that starts with `batch.`, `event["data"]` is the batch.
+```python
+from fastapi import FastAPI, Request
+from fastapi.responses import PlainTextResponse
+from novitora import handle_webhook_async
 
-Want no secret to keep? After `pip install "novitora[public-keys]"`, pass
-`public_keys=client.webhooks.public_keys()["public_keys"]`, and as `endpoint_id` the webhook's `id`, or for a job's own
-`webhook_url` the `webhook_endpoint_id` of `client.account.get()`.
+app = FastAPI()
+
+
+def finished(job):  # or with async
+    print(job["id"], job["download_url"])
+
+
+@app.post("/novitora")
+async def novitora_webhook(request: Request):
+    answer = await handle_webhook_async(await request.body(), request.headers, {"job.succeeded": finished})
+    return PlainTextResponse(answer.text, answer.status)
+```
+
+</details>
+<details>
+<summary>Django</summary>
+
+```python
+from django.http import HttpResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+from novitora import handle_webhook
+
+
+def finished(job):
+    print(job["id"], job["download_url"])
+
+
+@csrf_exempt
+@require_POST
+def novitora_webhook(request):
+    answer = handle_webhook(request.body, request.headers, {"job.succeeded": finished})
+    return HttpResponse(answer.text, status=answer.status)
+```
+
+</details>
+<details>
+<summary>Several processes or servers</summary>
+
+Each process remembers for itself which events it had, and gunicorn starts several. They need a place that they share,
+here Redis:
+
+```py
+class Seen:
+    def take(self, id, seconds):
+        if redis.set(f"novitora:{id}", "running", nx=True, ex=seconds):
+            return "new"
+        return redis.get(f"novitora:{id}")  # a client with decode_responses=True
+
+    def done(self, id, seconds):
+        redis.set(f"novitora:{id}", "done", ex=seconds)
+
+    def free(self, id):
+        redis.delete(f"novitora:{id}")
+
+
+handle_webhook(body, headers, handlers, store=Seen())
+```
+
+An event has the same id at each address of yours, so give every address names of its own.
+
+</details>
+<details>
+<summary>The secret, batches and doing it yourself</summary>
+
+- **The secret:** `client.webhooks.create({"url": …, "events": …})` makes a webhook for all your jobs and shows its
+  `secret` once. To hear about a single job, name an address in its `webhook_url`: those calls are signed with another
+  secret, the one in `client.jobs.webhook_secret()`.
+- **A new secret:** give both while you change it, `secret=[new, old]`, or put both into `NOVITORA_WEBHOOK_SECRET` with a
+  space between them.
+- **No secret to keep:** after `pip install "novitora[public-keys]"`, give
+  `public_keys=client.webhooks.public_keys()["public_keys"]`, and as `endpoint_id` the webhook's `id`, or for a job's own
+  `webhook_url` the `webhook_endpoint_id` of `client.account.get()`.
+- **A batch** calls its `webhook_url` once, at its end: `{"batch.finished": …}`.
+- **What goes wrong** is written to the logger `novitora`.
+- **Only the check:** `verify_webhook(body, headers, secret=…)` gives the event, or raises a `WebhookVerificationError`.
+  Skip an `id` you have had.
+
+</details>
 
 ## Everything else
 

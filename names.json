@@ -1,5 +1,5 @@
 {
-  "about": "The public names of every Novitora library. One table for all languages: Python writes them in snake_case. The keys of `calls` are the operation ids of the specification; null means that a library covers the call by hand (see `helpers`) or leaves it out on purpose. The calls of the tools have no entry, because their addresses follow one rule: `run` and `start` make /v1/tools/{tool}, `batches.run` and `batches.start` make /v1/batches/{tool}.",
+  "about": "The public names of every Novitora library. One table for all languages: Python writes them in snake_case. The keys of `calls` are the operation ids of the specification; null means that a library covers the call by hand (see `helpers`) or leaves it out on purpose. The calls of the tools have no entry, because their addresses follow one rule: `run` and `start` make /v1/tools/{tool}, `batches.run` and `batches.start` make /v1/batches/{tool}. `handleWebhook` is `handle_webhook` in Python, and in Node.js `webhookHandler` and `nodeWebhookHandler`, because there a framework wants a function.",
   "helpers": [
     "run",
     "start",
@@ -13,6 +13,7 @@
     "batches.start",
     "batches.wait",
     "verifyWebhook",
+    "handleWebhook",
     "request"
   ],
   "options": ["idempotencyKey", "maxWait", "signal", "timeout", "retries", "headers", "onUpdate"],

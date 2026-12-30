@@ -49,6 +49,11 @@ Terms = "https://novitora.com/terms"
 [dependency-groups]
 dev = [
   "cryptography>=42",
+  # The frameworks in which the tests try our webhooks.
+  "django>=5.2",
+  "fastapi>=0.120",
+  "flask>=3.0.3",
+  "uvicorn>=0.38",
   "pytest>=8.3",
   "pytest-asyncio>=1.0",
   "pytest-xdist>=3.6",

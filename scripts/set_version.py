@@ -6,7 +6,7 @@
 
 Usage: python scripts/set_version.py <version>
 
-semantic-release calls it with the version it computed; the repository keeps "0.0.0.dev0" so a
+scripts/release/build.sh calls it with the version of the release; the repository keeps "0.0.0.dev0" so a
 build from a plain checkout can never be mistaken for a release.
 """
 

@@ -24,7 +24,7 @@ GENERATED_FILES = {"src/novitora/types.py", "src/novitora/_resources.py", "src/n
 IGNORE_DIRS = {".git", ".venv", "__pycache__", "dist", "build", ".pytest_cache"}
 TARGET_DIRS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("src/novitora", (".py",)),
-    ("scripts", (".py", ".sh")),
+    ("scripts", (".py", ".sh", ".mjs")),
     ("tests", (".py",)),
 )
 
@@ -46,7 +46,7 @@ def load_header_lines() -> list[str]:
 def expected_block_for(rel: str, raw_lines: list[str]) -> str:
     rendered: list[str] = []
     for line in raw_lines:
-        comment = f"# {line}"
+        comment = f"// {line}" if rel.endswith(".mjs") else f"# {line}"
         if rel.endswith(".py") and len(comment) > 120:
             comment = f"{comment}  # noqa: E501"
         rendered.append(comment)

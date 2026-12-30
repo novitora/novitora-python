@@ -161,10 +161,6 @@ class TimeOver(NovitoraError):
         ends_as("late", self)
 
 
-TOO_EARLY = 0.03
-"""Windows can end a wait one step of its timer, 16 ms, before its time. So little time left is none."""
-
-
 class Total:
     """The clock of a call with ``max_total``."""
 
@@ -177,8 +173,11 @@ class Total:
         """What was on its way when an async call was over, for ``error_report()``."""
 
     def left(self) -> float:
-        rest = self.end - monotonic()
-        return rest if rest > TOO_EARLY else 0.0
+        return max(0.0, self.end - monotonic())
+
+    def is_over(self) -> bool:
+        """After a wait. Windows can end one a step of its timer, 16 ms, before its time."""
+        return self.left() < 0.03
 
     def error(self, over: TimeOver) -> APITimeoutError:
         """What the caller gets, with all that is known."""

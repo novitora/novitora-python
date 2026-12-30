@@ -393,7 +393,7 @@ def in_time(total: Optional[Total], function: Callable[[], T]) -> T:
         thread.join(min(left, 0.5))  # Windows hears Ctrl-C only between two waits
     if problems:
         # A limit of this request that is over in the same moment is that of the call.
-        if isinstance(problems[0], Late) and not total.left():
+        if isinstance(problems[0], Late) and total.is_over():
             raise TimeOver()
         raise problems[0]
     if not found:
@@ -484,7 +484,7 @@ class Runner:
             return in_time(total, lambda: self.send(step, min(step.timeout, total.left()) if total else step.timeout))
         if isinstance(step, Sleep):
             time.sleep(min(step.seconds, total.left()) if total else step.seconds)
-            if total and not total.left():
+            if total and total.is_over():
                 raise TimeOver()
             return None
         if isinstance(step, Ask):

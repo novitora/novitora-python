@@ -493,7 +493,8 @@ def _make_ready(target: Path, partial: Path, result: _Facts) -> BinaryIO:
     if target.exists() and not target.is_file():
         raise NovitoraError(f'"{target}" is not a file, perhaps a folder.')
     target.parent.mkdir(parents=True, exist_ok=True)
-    if not target.exists():
+    # On Windows a mode says only whether a file can be written, and the system lets nobody replace one that cannot.
+    if not target.exists() or os.name == "nt":
         return open(partial, "xb")
     # What only its owner could read stays so, from the first byte on.
     mode = target.stat().st_mode & 0o777

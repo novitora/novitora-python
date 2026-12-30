@@ -51,7 +51,9 @@ def verify_webhook(
         enough. Needs ``pip install "novitora[public-keys]"``.
     :param endpoint_id: Goes with ``public_keys``: the webhook's id, or ``webhook_endpoint_id`` of ``account.get()`` for
         a job's own ``webhook_url``.
-    :param tolerance: Seconds the call may be old, or early: 0 or more.
+    :param tolerance: Seconds the call may be old, or early: 0 or more. Leave it out: each try is signed with the time
+        it goes out, also one that comes hours later or by hand, so the 300 fit all of them. With more, somebody who has
+        seen an old call can send it to you again.
     :param now: The time in Unix seconds, for tests.
     """
     try:

@@ -167,7 +167,9 @@ def handle_webhook(
         it, give the old and the new one: a list, or one text with a space between them.
     :param public_keys: Instead of a secret, as in ``verify_webhook()``.
     :param endpoint_id: Goes with ``public_keys``.
-    :param tolerance: Seconds the call may be old, or early: 0 or more.
+    :param tolerance: Seconds the call may be old, or early: 0 or more. Leave it out: each try is signed with the time
+        it goes out, also one that comes hours later or by hand, so the 300 fit all of them. With more, somebody who has
+        seen an old call can send it to you again.
     :param store: For more than one process: a place that all of them share. When left out, each remembers for itself.
     :param now: The time in Unix seconds, for tests.
     """

@@ -330,6 +330,28 @@ def test_no_pause_that_a_server_asks_for_ends_a_wait(serve: Serve, do: Do, monke
     assert asked == [60, 60]
 
 
+@pytest.mark.parametrize("answer", [{}, {"data": None}, {"data": "file_1"}])
+def test_an_answer_that_is_no_list_is_said_to_be_none(serve: Serve, do: Do, answer: Dict[str, Any]) -> None:
+    server = serve(lambda seen, reply, _: reply.json(200, answer))
+
+    def everything(client: Any) -> Any:
+        if isinstance(client, Novitora):
+            return list(client.jobs.outputs("job_1"))
+
+        async def read() -> List[Any]:
+            return [one async for one in client.jobs.outputs("job_1")]
+
+        return read()
+
+    def first(client: Any) -> Any:
+        return client.jobs.list().page()
+
+    for work in (everything, first):
+        error = error_of(lambda work=work: do(server, work))
+        assert isinstance(error, NovitoraError)
+        assert str(error) == "This came instead of a list: an answer without `data`."
+
+
 def test_a_list_that_leads_to_the_same_page_again_ends(serve: Serve, do: Do) -> None:
     server = serve(lambda seen, reply, _: reply.json(200, {"data": [], "next_cursor": "same"}))
 

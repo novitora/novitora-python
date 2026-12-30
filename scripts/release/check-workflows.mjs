@@ -35,10 +35,11 @@ const TRUSTED_ACTIONS = {
   "pypa/gh-action-pypi-publish": { "skip-existing": /^true$/ },
 };
 const TRUSTED_COMMANDS = [
-  /^node scripts\/(?:check-npm-version|release\/release-on-github)\.mjs(?: out)?$/,
-  /^scripts\/(?:publish-npm|report-spec-drift)\.sh(?: "out\/(?:[\w.-]|\$\{VERSION\})+")?$/,
+  /^node scripts\/(?:check-npm-version\.mjs|release\/check-signature\.mjs "\$VERSION")$/,
+  /^scripts\/(?:stage-npm|report-spec-drift)\.sh(?: "out\/(?:[\w.-]|\$\{VERSION\})+")?$/,
   /^scripts\/release\/take-packages\.sh$/,
   /^python3 scripts\/verify_pypi\.py(?: --before)? "\$VERSION"$/,
+  /^echo "(?:[\w .]|\$VERSION)+"$/,
 ];
 
 const WORKFLOW_KEYS = "name run-name on permissions concurrency env defaults jobs";
@@ -122,7 +123,7 @@ export function readYaml(text) {
   return result;
 }
 
-const SETTINGS = ["VERSION", "NPM_STAGE", "GITHUB_TOKEN", "GH_TOKEN"];
+const SETTINGS = ["VERSION", "GITHUB_TOKEN", "GH_TOKEN"];
 const textsIn = (value) =>
   value !== null && typeof value === "object"
     ? Object.entries(value).flatMap(([key, one]) => [key, ...textsIn(one)])
@@ -266,7 +267,7 @@ export function check(root = ".", { except = [] } = {}) {
     .map((one) => `scripts/${one.replaceAll("\\", "/")}`)
     .filter((one) => /\.(?:mjs|py|sh)$/.test(one) && !/check-workflows/.test(one));
   const handsOver =
-    /(?:publish-npm|report-spec-drift|check-npm-version|release-on-github|take-packages|verify_pypi)\.\w+$/;
+    /(?:stage-npm|report-spec-drift|check-npm-version|check-signature|take-packages|verify_pypi)\.\w+$/;
   wrong.push(...scripts.flatMap((one) => checkScript(one, read(one), { handsOver: handsOver.test(one) })));
   if (existsSync(join(root, "package.json"))) {
     for (const [name, command] of Object.entries(JSON.parse(read("package.json")).scripts ?? {})) {

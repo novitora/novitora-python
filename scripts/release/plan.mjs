@@ -8,7 +8,8 @@
 //
 // It reads the Conventional Commits since the newest version tag. A feature raises the second number, a fix or a faster
 // way the third one. A commit that asks for a new first number stops it: a person decides about that. It needs git with
-// the whole history and Node.js, and no package. In a workflow it also writes `version` to the job's outputs.
+// the whole history and Node.js, and no package. With TRIAL=true it gives the number of a trial instead. In a workflow
+// it also writes `version` to the job's outputs.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -69,6 +70,14 @@ export function nextVersion(previous, commits) {
   return null;
 }
 
+/** The number of a trial: the next middle number with "rc" behind it, which nobody gets by accident. */
+export function trialVersion(previous, form, tags) {
+  const [first, second] = numbersOf(previous);
+  const base = `${first}.${second + 1}.0${form}`;
+  const used = tags.filter((tag) => tag.startsWith(`v${base}`)).map((tag) => Number(tag.slice(base.length + 1)));
+  return `${base}${Math.max(0, ...used.filter(Number.isInteger)) + 1}`;
+}
+
 /** What a person wrote about this version, then the list of its changes. */
 export function notesOf({ version, previous, date, repository, commits, written = "" }) {
   const address = `https://github.com/${repository}`;
@@ -88,13 +97,14 @@ export function notesOf({ version, previous, date, repository, commits, written 
 }
 
 /** Reads the repository in the folder `cwd`. */
-export function plan({ cwd = "." } = {}) {
+export function plan({ cwd = ".", trial = false } = {}) {
   const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
   const about = JSON.parse(readFileSync(`${cwd}/scripts/release/about.json`, "utf8"));
   if (git("rev-parse", "--is-shallow-repository") === "true")
     throw new Error("the history is cut off: fetch all of it");
   const commit = git("rev-parse", "HEAD");
-  const newest = newestOf(git("tag", "--list", "v*").split("\n"));
+  const tags = git("tag", "--list", "v*").split("\n");
+  const newest = newestOf(tags);
   const previous = newestOf(git("tag", "--list", "v*", "--merged", "HEAD").split("\n"));
   if (!newest) throw new Error("no version tag: fetch the tags");
   const commitTime = Number(git("log", "-1", "--format=%ct"));
@@ -116,9 +126,13 @@ export function plan({ cwd = "." } = {}) {
     .filter(Boolean)
     .map((one) => readCommit(one.slice(0, 40), one.slice(41)));
   const counting = withoutTakenBack(commits);
-  const version = nextVersion(previous, counting);
+  const version = trial ? trialVersion(previous, about.trial_form, tags) : nextVersion(previous, counting);
   const all = commits.map(({ sha, pull_request, type, subject }) => ({ sha, pull_request, type, subject }));
   if (!version) return { ...result, commits: all };
+  if (trial) {
+    const notes = "A trial of how we release. It brings nothing new, and nobody gets it without asking for this number.\n";
+    return { ...result, version, commits: all, notes };
+  }
 
   const file = `${cwd}/release-notes/${version}.md`;
   const notes = notesOf({
@@ -134,7 +148,7 @@ export function plan({ cwd = "." } = {}) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
-    const result = plan();
+    const result = plan({ trial: process.env.TRIAL === "true" });
     const text = `${JSON.stringify(result, null, 2)}\n`;
     if (process.argv[2]) writeFileSync(process.argv[2], text);
     else process.stdout.write(text);

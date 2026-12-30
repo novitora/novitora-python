@@ -74,7 +74,9 @@ def newer_than(version: str, files: Iterable[str]) -> str | None:
     """The newest version among these files, when it is newer than this one."""
     found = (re.fullmatch(r"novitora-(\d+)\.(\d+)\.(\d+)(?:\.tar\.gz|-.+\.whl)", name) for name in files)
     newest = max((tuple(int(part) for part in one.groups()) for one in found if one), default=(0,))
-    return ".".join(map(str, newest)) if newest > tuple(int(part) for part in version.split(".")) else None
+    numbers = re.match(r"\d+\.\d+\.\d+", version)  # 1.9.0rc1 is a trial of 1.9.0
+    mine = tuple(map(int, numbers[0].split("."))) if numbers else (0,)
+    return ".".join(map(str, newest)) if newest > mine else None
 
 
 def main() -> None:

@@ -1,6 +1,7 @@
 {
   "package": "novitora",
   "repository": "novitora/novitora-python",
-  "moving_major_tag": false,
+  "trial_form": "rc",
+  "signing_keys": { "novitora-2026-1": "3M2pfgzZ4NWt5uKR56FXByR2AZPoTReYdS0FMKlbN6g=" },
   "workflows_without_lock": []
 }

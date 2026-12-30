@@ -17,6 +17,14 @@ fetch)
   ;;
 build)
   python3 scripts/set_version.py "${2:?version}"
+  # Only a trial can be broken on purpose, to see that nothing broken gets out.
+  [[ "${BROKEN_ON_PURPOSE:-none}" == none || "$2" == *rc* ]] || { echo "build: $2 is no trial" >&2; exit 1; }
+  case "${BROKEN_ON_PURPOSE:-}" in
+  "" | none) ;;
+  changed-files) echo "# changed on purpose" >> src/novitora/_version.py ;;
+  cannot-be-imported) echo 'raise RuntimeError("broken on purpose")' >> src/novitora/_version.py ;;
+  *) echo "build: BROKEN_ON_PURPOSE=$BROKEN_ON_PURPOSE?" >&2; exit 1 ;;
+  esac
   UV_OFFLINE=1 scripts/build.sh --out-dir "${3:?output folder}"
   rm -f "$3/.gitignore"
   ;;

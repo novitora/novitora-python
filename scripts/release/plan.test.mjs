@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { nextVersion, notesOf, plan, readCommit, withoutTakenBack } from "./plan.mjs";
+import { nextVersion, notesOf, plan, readCommit, trialVersion, withoutTakenBack } from "./plan.mjs";
 
 const commit = (message, sha = "a".repeat(40)) => readCommit(sha, message);
 const next = (...messages) =>
@@ -22,6 +22,13 @@ test("a feature raises the second number, a fix the third one, everything else n
   assert.equal(next("perf: a"), "1.7.4");
   assert.equal(next("build: a", "ci: b", "chore(deps): c", "words without a type", "feature: d"), null);
   assert.equal(next(), null);
+});
+
+test("a trial has the next middle number, and counts on from the trials that are out", () => {
+  const tags = ["v1.7.3", "v1.8.0-rc.1", "v1.8.0-rc.10", "v1.7.0-rc.12", "v1.8.0rc3"];
+  assert.equal(trialVersion("v1.7.3", "-rc.", ["v1.7.3"]), "1.8.0-rc.1");
+  assert.equal(trialVersion("v1.7.3", "-rc.", tags), "1.8.0-rc.11");
+  assert.equal(trialVersion("v1.7.3", "rc", tags), "1.8.0rc4");
 });
 
 test("a commit that asks for a new first number stops the release, whatever its type is", () => {

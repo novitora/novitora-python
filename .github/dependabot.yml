@@ -18,12 +18,3 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: development
-  - package-ecosystem: npm
-    directory: /.release
-    cooldown:
-      default-days: 7
-    schedule:
-      interval: monthly
-    groups:
-      release-tools:
-        patterns: ["*"]

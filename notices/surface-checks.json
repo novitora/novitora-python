@@ -35,7 +35,7 @@
   },
   {
     "headerDir": "scripts",
-    "extensions": [".py", ".sh"],
+    "extensions": [".py", ".sh", ".mjs"],
     "requiredSubstrings": ["SPDX-License-Identifier: MIT"],
     "requiredFromChannel": ["sourceHeaderLines"]
   },

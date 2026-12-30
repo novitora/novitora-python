@@ -41,8 +41,14 @@
 - The repository's version stays `0.0.0.dev0`; `scripts/set_version.py` sets the real one at release.
 - Build only with `scripts/build.sh` (hatchling pinned by hash in `build-constraints.txt`); `dist_check.py` installs
   only what `uv.lock` pins, with hashes. Nothing in the release job may come from PyPI unhashed.
-- Conventional Commits; a `feat` or `fix` on `main` releases (`.releaserc.json`, `.github/workflows/release.yml`). A
-  commit that is marked as breaking stops the release: a person decides about a new first number.
+- Conventional Commits; a `feat` or `fix` on `main` releases (`scripts/release/plan.mjs`, `.github/workflows/release.yml`)
+  once all of `ci.yml` is green. A commit that is marked as breaking stops the release: a person decides about a new
+  first number. What a person writes about a version goes into `release-notes/<version>.md`.
+- **Same source, same file:** a release is built by `scripts/release/in-container.sh <version> <folder>`, and on your
+  machine it gives the same bytes. So no date, path or machine may get into the wheel.
+- **A job that may write, or that hands a version over, installs nothing** and takes no stored secret. Nothing starts a
+  program through `uvx` or `npx`. `node scripts/release/check-workflows.mjs` holds that. After a change of an action run
+  `gh actions-lock` (`github/gh-actions-lock`), which renews `.github/workflows/actions.lock`.
 - No API keys or tokens in the repository, tests or logs.
 
 ## Layout
@@ -50,7 +56,8 @@
 `src/novitora/_client.py` run, start, wait, upload, download, batches · `_steps.py` requests, repeats, the key · `_runners.py` the
 two ways to run them, connections, certificates · `_files.py` what a file field takes, forms, uploads in parts · `_download.py`
 results · `_webhooks.py` the check of a call · `types.py`, `_resources.py`, `_tools.py` generated · `tests/` tests
-against a server that breaks on purpose, each with both clients · `tests/live/` the list every language runs.
+against a server that breaks on purpose, each with both clients · `tests/live/` the list every language runs · `scripts/release/` the
+number, the build and the parts of a release, with their tests (`node --test "scripts/release/*.test.mjs"`).
 
 ## Ownership, Licence Boundary, and Attribution
 

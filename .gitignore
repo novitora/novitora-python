@@ -8,4 +8,4 @@ build/
 *.egg-info/
 .env
 graphify-out/
-.release/node_modules/
+/out/

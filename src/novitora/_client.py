@@ -42,8 +42,10 @@ from ._resources import (
     Tools,
     Webhooks,
 )
-from ._runners import AsyncRunner, Runner
+from ._runners import AsyncRunner, Runner, quiet
 from ._steps import (
+    LONGEST_PAUSE,
+    LONGEST_TIMEOUT,
     PATIENCE,
     Answer,
     ApiKey,
@@ -144,7 +146,7 @@ def wait_job_flow(
     settings: Settings, job: Union[Mapping[str, Any], str], until: float, on_update: Update, options: RequestOptions
 ) -> Flow[Any]:
     known = yield from wait_flow(settings, "job", job, until, on_update, options)
-    if has_ended(known) and known["status"] != "succeeded":
+    if has_ended(known) and known.get("status") != "succeeded":
         raise JobFailedError(known)
     return known
 
@@ -242,7 +244,7 @@ def wait_flow(
                     break
                 # Also a server that answers at once and names no pause is not asked more than once a second.
                 pause = max(pause, 1 - (monotonic() - asked), 0)
-            yield Sleep(min(pause, max(0, until - monotonic())))
+            yield Sleep(min(pause, max(0, until - monotonic()), LONGEST_TIMEOUT))
     except NovitoraError as error:
         # So that whoever catches it can wait on.
         if getattr(error, kind) is None:
@@ -252,7 +254,7 @@ def wait_flow(
 
 
 def read_thing(answer: Answer) -> Tuple[Mapping[str, Any], float]:
-    return read_object(answer), retry_after_seconds(answer.headers) or 0
+    return read_object(answer), min(retry_after_seconds(answer.headers) or 0, LONGEST_PAUSE)
 
 
 def upload_flow(settings: Settings, file: LocalFile, options: RequestOptions) -> Flow[Any]:
@@ -292,6 +294,7 @@ def any_call(method: str, path: str, query: Optional[Mapping[str, Any]], json: A
     )
 
 
+@quiet
 class BatchesWithRun(Batches):
     """The calls for batches, and those that start one and wait for it."""
 
@@ -309,11 +312,15 @@ class BatchesWithRun(Batches):
             (seconds) you get the unfinished batch when that time is over, so look at its ``status``. ``on_update`` is
             called with the batch each time it was read.
             """
-            return self._client.run(run_batch_flow(self._client.settings, tool, input, max_wait, on_update, options))
+            flow = run_batch_flow(self._client.settings, tool, input, max_wait, on_update, options)
+            del input, options  # see `without_our_way`
+            return self._client.run(flow)
 
         def start(self, tool, input, **options):
             """Starts a batch and gives it at once, when its files are sent. ``wait(batch)`` waits for it later."""
-            return self._client.run(start_batch_flow(self._client.settings, tool, input, options))
+            flow = start_batch_flow(self._client.settings, tool, input, options)
+            del input, options
+            return self._client.run(flow)
 
     def wait(
         self,
@@ -328,6 +335,7 @@ class BatchesWithRun(Batches):
         return self._client.run(wait_flow(self._client.settings, "batch", batch, until, on_update, options))
 
 
+@quiet
 class AsyncBatchesWithRun(AsyncBatches):
     """The calls for batches, and those that start one and wait for it."""
 
@@ -345,13 +353,15 @@ class AsyncBatchesWithRun(AsyncBatches):
             (seconds) you get the unfinished batch when that time is over, so look at its ``status``. ``on_update`` is
             called with the batch each time it was read.
             """
-            return await self._client.run(
-                run_batch_flow(self._client.settings, tool, input, max_wait, on_update, options)
-            )
+            flow = run_batch_flow(self._client.settings, tool, input, max_wait, on_update, options)
+            del input, options
+            return await self._client.run(flow)
 
         async def start(self, tool, input, **options):
             """Starts a batch and gives it at once, when its files are sent. ``wait(batch)`` waits for it later."""
-            return await self._client.run(start_batch_flow(self._client.settings, tool, input, options))
+            flow = start_batch_flow(self._client.settings, tool, input, options)
+            del input, options
+            return await self._client.run(flow)
 
     async def wait(
         self,
@@ -366,6 +376,7 @@ class AsyncBatchesWithRun(AsyncBatches):
         return await self._client.run(wait_flow(self._client.settings, "batch", batch, until, on_update, options))
 
 
+@quiet
 class FilesWithUpload(Files):
     """The calls for files, and ``upload``, which makes several of them."""
 
@@ -375,6 +386,7 @@ class FilesWithUpload(Files):
         return self._client.run(upload_flow(self._client.settings, file, options))
 
 
+@quiet
 class AsyncFilesWithUpload(AsyncFiles):
     """The calls for files, and ``upload``, which makes several of them."""
 
@@ -384,6 +396,7 @@ class AsyncFilesWithUpload(AsyncFiles):
         return await self._client.run(upload_flow(self._client.settings, file, options))
 
 
+@quiet
 class FontsWithAdd(Fonts):
     """The calls for the fonts of your team, and ``add``, which takes the font itself too."""
 
@@ -394,6 +407,7 @@ class FontsWithAdd(Fonts):
         return self._client.run(add_font_flow(self._client.settings, input, options))
 
 
+@quiet
 class AsyncFontsWithAdd(AsyncFonts):
     """The calls for the fonts of your team, and ``add``, which takes the font itself too."""
 
@@ -404,6 +418,7 @@ class AsyncFontsWithAdd(AsyncFonts):
         return await self._client.run(add_font_flow(self._client.settings, input, options))
 
 
+@quiet
 class Novitora:
     """The Novitora API.
 
@@ -480,12 +495,16 @@ class Novitora:
             (seconds) you get the unfinished job when that time is over, so look at its ``status``. ``on_update`` is
             called with the job each time it was read.
             """
-            return self._client.run(run_flow(self._settings, tool, input, max_wait, on_update, options))
+            flow = run_flow(self._settings, tool, input, max_wait, on_update, options)
+            del input, options
+            return self._client.run(flow)
 
         def start(self, tool, input, **options):
             """Starts a tool and gives the job at once, usually ``queued``. ``wait(job)`` waits for it later, also from
             another program."""
-            return self._client.run(start_flow(self._settings, tool, input, options, monotonic()))
+            flow = start_flow(self._settings, tool, input, options, monotonic())
+            del input, options
+            return self._client.run(flow)
 
     @overload
     def wait(
@@ -514,7 +533,9 @@ class Novitora:
 
         It uses the link, or the API itself when there is none, and goes on where it stopped when the connection breaks.
         """
-        return Download(self._client, self._client.run(open_download(self._settings, source, options)))
+        flow = open_download(self._settings, source, options)
+        del source, options
+        return Download(self._client, self._client.run(flow))
 
     def request(
         self,
@@ -529,6 +550,7 @@ class Novitora:
         return self._client.json(any_call(method, path, query, json, options), options)
 
 
+@quiet
 class AsyncNovitora:
     """The Novitora API, for ``asyncio``. The same names as ``Novitora``.
 
@@ -605,12 +627,16 @@ class AsyncNovitora:
             (seconds) you get the unfinished job when that time is over, so look at its ``status``. ``on_update`` is
             called with the job each time it was read.
             """
-            return await self._client.run(run_flow(self._settings, tool, input, max_wait, on_update, options))
+            flow = run_flow(self._settings, tool, input, max_wait, on_update, options)
+            del input, options
+            return await self._client.run(flow)
 
         async def start(self, tool, input, **options):
             """Starts a tool and gives the job at once, usually ``queued``. ``wait(job)`` waits for it later, also from
             another program."""
-            return await self._client.run(start_flow(self._settings, tool, input, options, monotonic()))
+            flow = start_flow(self._settings, tool, input, options, monotonic())
+            del input, options
+            return await self._client.run(flow)
 
     @overload
     async def wait(
@@ -641,7 +667,9 @@ class AsyncNovitora:
 
         It uses the link, or the API itself when there is none, and goes on where it stopped when the connection breaks.
         """
-        return AsyncDownload(self._client, await self._client.run(open_download(self._settings, source, options)))
+        flow = open_download(self._settings, source, options)
+        del source, options
+        return AsyncDownload(self._client, await self._client.run(flow))
 
     async def request(
         self,

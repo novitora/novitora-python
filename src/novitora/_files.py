@@ -29,6 +29,7 @@ from typing import (
     cast,
 )
 
+from ._clean import one_line
 from ._errors import APIError, InvalidRequestError, NovitoraError, about_file
 from ._steps import (
     All,
@@ -41,6 +42,7 @@ from ._steps import (
     Work,
     json_of,
     plain,
+    segment,
     send,
     send_json,
     upload_key,
@@ -236,10 +238,10 @@ def form_of(fields: List[Tuple[str, Union[str, Opened]]]) -> Dict[str, Any]:
     for field, value in fields:
         head = f'--{boundary}\r\nContent-Disposition: form-data; name="{quoted(field)}"'
         if isinstance(value, str):
-            pieces.append(f"{head}\r\n\r\n{value}\r\n".encode())
+            pieces.append(f"{head}\r\n\r\n{value}\r\n".encode(errors="replace"))
             continue
         kind = "Content-Type: application/octet-stream"
-        pieces.append(f'{head}; filename="{quoted(value.name)}"\r\n{kind}\r\n\r\n'.encode())
+        pieces.append(f'{head}; filename="{quoted(value.name)}"\r\n{kind}\r\n\r\n'.encode(errors="replace"))
         pieces.append((value.source, 0, value.source.size))
         pieces.append(b"\r\n")
     pieces.append(f"--{boundary}--\r\n".encode())
@@ -277,7 +279,7 @@ def send_file(
         if failures and not expired:
             raise failures[0]
         if not expired:
-            look = Call("GET", f"/v1/files/{uploaded['id']}", patient=patient)
+            look = Call("GET", f"/v1/files/{segment(uploaded['id'])}", patient=patient)
             return (yield from send_json(settings, look, options))
         uploaded = yield from send_json(settings, ask, own)
     raise NovitoraError("The addresses for this upload ran out again and again: the connection is too slow.")
@@ -298,7 +300,7 @@ def send_part(
     def put() -> Flow[None]:
         if not failures:
             body = Body([(source, part["offset"], part["size"])])
-            call = Call("PUT", part["url"], body=body, headers=headers, auth=False, patient=waits)
+            call = Call("PUT", settings.link(part["url"]), body=body, headers=headers, auth=False, patient=waits)
             # A storage takes it, whose answer has nothing for us.
             yield from send(settings, call, options, lambda answer: None)
 
@@ -461,7 +463,7 @@ def prepare_batch(
                 file = yield from send_file(settings, opened, own, options, lambda: not failures)
             except InvalidRequestError as error:
                 # Says which of a thousand files it was.
-                error.args = (f"{one.spot} ({opened.name}): {error}",)
+                error.args = (one_line(f"{one.spot} ({opened.name}): {error}"),)
                 error.param = one.spot
                 raise
             sent = file["id"]

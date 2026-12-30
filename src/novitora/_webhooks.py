@@ -14,6 +14,7 @@ import time
 from typing import TYPE_CHECKING, Any, List, Mapping, Optional, Sequence, Union, cast
 
 from ._errors import NovitoraError, WebhookVerificationError
+from ._runners import without_our_way
 from ._steps import is_number
 
 if TYPE_CHECKING:
@@ -53,6 +54,24 @@ def verify_webhook(
     :param tolerance: Seconds the call may be old, or early: 0 or more.
     :param now: The time in Unix seconds, for tests.
     """
+    try:
+        return _checked(body, headers, secret, public_keys, endpoint_id, tolerance, now)
+    except NovitoraError as error:
+        found = error
+    # Anybody can send a false call, and many programs log the variables of an error: here the secret would be one.
+    del secret
+    raise without_our_way(found)
+
+
+def _checked(
+    body: Union[str, bytes, bytearray, memoryview],
+    headers: Mapping[str, str],
+    secret: Union[str, Sequence[str], None],
+    public_keys: Union[str, Sequence[str], None],
+    endpoint_id: Optional[str],
+    tolerance: float,
+    now: Optional[float],
+) -> WebhookEvent:
     clock = time.time() if now is None else now
     # With "not a number" every comparison is false, so an old call would pass.
     if not (is_number(clock) and is_number(tolerance) and math.isfinite(clock) and 0 <= tolerance < math.inf):

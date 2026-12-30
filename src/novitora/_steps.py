@@ -19,6 +19,7 @@ import random
 import re
 import sys
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass, field
 from time import monotonic
 from typing import (
@@ -39,8 +40,9 @@ from typing import (
     Union,
     cast,
 )
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
+from ._clean import one_line
 from ._errors import (
     APIConnectionError,
     APITimeoutError,
@@ -80,6 +82,9 @@ PATIENCE = 300.0
 SLOWEST_BYTES_PER_SECOND = 16_000
 """Slower than this and an upload counts as stuck. It is what the API allows: we never give up before it does."""
 
+LARGEST_ANSWER = 64 * 1024 * 1024
+"""No answer of the API is nearly as big: files come as downloads. Without an end, one would fill the memory."""
+
 ADDRESS = re.compile(r"https?://(\[[^\]/]+\]|[^/?#@:\s]+)(:\d+)?(/[^?#\s]*)?", re.IGNORECASE)
 HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9a-z-]+:[\t\x20-\x7e]*")
 
@@ -103,7 +108,7 @@ class RequestOptions(TypedDict, total=False):
 @dataclass
 class Call:
     method: str
-    path: str
+    path: str = field(repr=False)
     """A path on the API's address, or the whole address of an upload or a result, which never gets the key."""
     query: Mapping[str, Any] = field(default_factory=lambda: cast(Dict[str, Any], {}))
     json: Any = field(default=None, repr=False)
@@ -160,8 +165,8 @@ class Send:
     """One request. Gives its ``Answer``, or raises ``Broken``."""
 
     method: str
-    url: str
-    headers: Dict[str, str]
+    url: str = field(repr=False)
+    headers: Dict[str, str] = field(repr=False)
     key: Optional[Secret]
     """For the API's own address only."""
     content: Union[bytes, Body, None] = field(repr=False)
@@ -221,9 +226,10 @@ Flow = Generator[Step, Any, T]
 
 def segment(value: str) -> str:
     """One part of an address."""
-    if not isinstance(cast(object, value), str) or value in ("", ".", ".."):
-        raise NovitoraError(f"This is not an id or a name: {value!r}")
-    return quote(value, safe="")
+    if isinstance(cast(object, value), str) and value not in ("", ".", ".."):
+        with suppress(UnicodeEncodeError):  # half a letter, which no address can hold
+            return quote(value, safe="")
+    raise NovitoraError(f"This is not an id or a name: {value!r}")
 
 
 def pause_before(tried: int, headers: Optional[Mapping[str, str]] = None, is_patient: bool = False) -> Optional[float]:
@@ -273,13 +279,26 @@ def check_repeat_key(key: str) -> str:
 def upload_key(key: str, field: str, place: int) -> str:
     """The key of an upload: made from the work's own key, the field, and the file's place in it."""
     text = json.dumps([key, field, place], separators=(",", ":"), ensure_ascii=False)
-    return f"sdk-{hashlib.sha256(text.encode()).hexdigest()}"
+    return f"sdk-{hashlib.sha256(text.encode(errors='replace')).hexdigest()}"
 
 
 def surroundings() -> str:
     """The language and the system, such as ``CPython/3.14.1; linux x86_64``: a fault can be in one of them alone."""
     language = f"{platform.python_implementation()}/{platform.python_version()}"
     return f"{language}; {sys.platform} {platform.machine()}"
+
+
+def leads_up(path: str) -> bool:
+    """Whether an address that begins with a slash leaves the folder it is put behind, however it is read: for some
+    programs a backslash is a slash too, and two slashes are one."""
+    path = re.sub("%2e", ".", re.split("[?#]", path)[0], flags=re.IGNORECASE)
+    for parts in (path.split("/"), re.split(r"[/\\]", path)):
+        depth = 0
+        for part in parts:
+            depth += -1 if part == ".." else part not in ("", ".")
+            if depth < 0:
+                return True
+    return False
 
 
 class Settings:
@@ -348,14 +367,29 @@ class Settings:
         whole = re.match(r"https?://", call.path, re.IGNORECASE) is not None
         url = call.path if whole else f"{self.base_url}/{call.path.lstrip('/')}"
         query = [(name, plain(value)) for name, value in call.query.items() if value is not None]
-        return (f"{url}{'&' if '?' in url else '?'}{urlencode(query)}" if query else url), not whole
+        return (f"{url}{'&' if '?' in url else '?'}{urlencode(query, errors='replace')}" if query else url), not whole
+
+    def link(self, given: object) -> str:
+        """The address of an upload or a result, as the API gave it. Whoever knows it has the file, so no error quotes
+        it. One with plain http counts too: an API in a network of its own can have a storage like that."""
+        if isinstance(given, str):
+            # One of the API's own begins with a slash, and leads to no place above the API.
+            if re.match(r"/(?!/)", given) and not leads_up(given):
+                return given
+            with suppress(ValueError):  # `port` says it too
+                link = urlsplit(given if re.match(r"https?://", given, re.IGNORECASE) else "")
+                if link.hostname and "@" not in link.netloc and link.port != 0:
+                    return given
+        raise NovitoraError("The API gave an address for a file that cannot be used.")
 
     def warn(self, call: Call, headers: Mapping[str, str]) -> None:
         """Says once that something in a kind of call is outdated, or this version of the library as a whole."""
         if not headers.get("deprecation"):
             return
         kind = f"{call.method} {re.sub(r'/[a-z]+_[A-Za-z0-9]+(?=/|$)', '/{id}', call.path.split('?')[0])}"
-        link = re.search(r'<(https://[^<>\s]+)>;[^,]*\brel="?deprecation\b', headers.get("link", ""), re.IGNORECASE)
+        link = re.search(
+            r'<(https://[^<>\s]+)>;[^,]*\brel="?deprecation\b', headers.get("link", "")[:2000], re.IGNORECASE
+        )
         page = link[1] if link else CHANGELOG
         # A page of its own is about one thing, whatever call it comes with.
         thing = kind if page == CHANGELOG else page
@@ -364,7 +398,8 @@ class Settings:
         warned.add(thing)
         end = f" and stops working on {headers['sunset']}" if headers.get("sunset") else ""
         log.warning(
-            "Novitora: something in %s is outdated%s. See %s. It was sent by %s.", kind, end, page, self.user_agent
+            "Novitora: something in %s is outdated%s. See %s. It was sent by %s.",
+            *map(one_line, (kind, end, page, self.user_agent)),
         )
 
 
@@ -402,7 +437,7 @@ def json_of(value: Any) -> str:
 
 
 def body_of(call: Call) -> Union[bytes, Body, None]:
-    return call.body if call.json is None else json_of(call.json).encode()
+    return call.body if call.json is None else json_of(call.json).encode(errors="replace")
 
 
 def text_of(answer: Answer) -> str:
@@ -417,7 +452,7 @@ def read_object(answer: Answer, may_be_empty: bool = False) -> Any:
         return None
     try:
         found = json.loads(answer.content)
-    except ValueError:
+    except (ValueError, RecursionError):
         found = None
     if not isinstance(found, dict):
         raise Broken(f"this came instead of the API's answer: {quoted(text_of(answer))}")
@@ -428,7 +463,7 @@ def read_error(answer: Answer) -> Any:
     """The body of an error: JSON when it can be read as that, text otherwise."""
     try:
         return json.loads(answer.content)
-    except ValueError:
+    except (ValueError, RecursionError):
         return text_of(answer) or None
 
 
@@ -477,6 +512,9 @@ def tries_of(
         try:
             # A redirect is never followed: it would take the key to wherever it leads.
             answer: Answer = yield Send(call.method, url, headers, secret, body_of(call), limit, stream)
+            if secret and len(secret.text) >= 8:
+                # A server that shows what it was sent would show the key as well.
+                answer.content = answer.content.replace(secret.text.encode(), b"[API key]")
             if own:
                 settings.warn(call, answer.headers)
             if 200 <= answer.status < 300:

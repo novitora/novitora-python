@@ -284,6 +284,7 @@ def send_file(
     patient: Optional[Callable[[], bool]] = None,
 ) -> Flow[FileObject]:
     """Sends a file and gives it back as the API sees it. With the same key a repeat goes on where the first stopped."""
+    settings = settings.begin()
     own = cast(RequestOptions, {**options, "idempotency_key": key})
     if file.source.size <= ONE_REQUEST:
         call = Call("POST", "/v1/files", takes_key=True, patient=patient, is_step=True, **form_of([("file", file)]))
@@ -295,6 +296,21 @@ def too_slow() -> NovitoraError:
     """The addresses of an upload ended ``ROUNDS`` times before all of it had gone."""
     problem = NovitoraError("The addresses for this upload ran out again and again: the connection is too slow.")
     return ends_as("late", problem)
+
+
+def arriving(settings: Settings, size: int, id: str) -> Callable[[int], None]:
+    """Hears of each part that arrived, and tells how much is there."""
+    there = 0
+    lock = threading.Lock()
+
+    def arrived(count: int) -> None:
+        nonlocal there
+        with lock:  # or two threads could tell it in the wrong order
+            there += count
+            if settings.told:
+                settings.told.progress("upload", there, size, id)
+
+    return arrived
 
 
 def send_parts(
@@ -316,8 +332,13 @@ def send_parts(
             return uploaded
         failures: List[Exception] = []
         missing = [part for part in upload["parts"] if not part["received"]]
+        arrived = arriving(settings, source.size, uploaded["id"])
+        arrived(source.size - sum(part["size"] for part in missing))  # an earlier try can have sent some of them
         yield All(
-            [send_part(settings, source, part, upload["headers"], options, failures, patient) for part in missing]
+            [
+                send_part(settings, source, part, upload["headers"], options, failures, patient, arrived)
+                for part in missing
+            ]
         )
         expired = any(isinstance(error, APIError) and error.status == 404 for error in failures)
         if failures and not expired:
@@ -337,6 +358,7 @@ def send_part(
     options: RequestOptions,
     failures: List[Exception],
     patient: Optional[Callable[[], bool]],
+    arrived: Callable[[int], None],
 ) -> Flow[None]:
     # What waits stops when another part failed, not only when another file did.
     waits = None if patient is None else lambda: not failures and patient()
@@ -348,6 +370,7 @@ def send_part(
             call = Call("PUT", url, body=body, headers=headers, auth=False, patient=waits, is_step=True)
             # A storage takes it, whose answer has nothing for us.
             yield from send(settings, call, options, lambda answer: None)
+            arrived(part["size"])
 
     try:
         if not failures:
@@ -383,6 +406,7 @@ def send_stream(
 ) -> Flow[FileObject]:
     """Sends a stream while it arrives, and gives the file back as the API sees it. A part stays in memory until the API
     has it, so a connection that breaks costs one part. What nobody knows the size of is collected first."""
+    settings = settings.begin()
     file.check()
     try:
         if file.size is not None and file.size > ONE_REQUEST:
@@ -413,6 +437,7 @@ def send_stream_parts(
     now = upload.uploaded.get("upload")
     if not now:
         return upload.uploaded  # an earlier call with this key has sent it all
+    arrived = arriving(settings, size, upload.uploaded["id"])
     todo = sorted(now["parts"], key=lambda part: part["offset"], reverse=True)
 
     def renew(old: int) -> Flow[None]:
@@ -436,6 +461,7 @@ def send_stream_parts(
             old = upload.round
             part = upload.missing(number)
             if part is None:
+                arrived(len(body))  # sent by an earlier call with this key
                 return
             headers = (upload.uploaded.get("upload") or {}).get("headers") or {}
             data = Body([(held(body), 0, len(body))])
@@ -443,6 +469,7 @@ def send_stream_parts(
             call = Call("PUT", url, body=data, headers=headers, auth=False, patient=waits, is_step=True)
             try:
                 yield Gated(send(settings, call, options, lambda answer: None))
+                arrived(len(body))
                 return
             except NotFoundError:
                 pass

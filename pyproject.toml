@@ -30,6 +30,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+otel = ["opentelemetry-api>=1.30,<2"]
 public-keys = ["cryptography>=42"]
 socks = ["socksio>=1,<2"]
 
@@ -45,6 +46,7 @@ Terms = "https://novitora.com/terms"
 [dependency-groups]
 dev = [
   "cryptography>=42",
+  "opentelemetry-sdk>=1.30,<2",
   # The frameworks in which the tests try our webhooks.
   "django>=5.2",
   "fastapi>=0.120",
@@ -79,7 +81,10 @@ pythonpath = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-q -m \"not live\""
-markers = ["live: calls the production API; needs NOVITORA_API_KEY, a test key is enough"]
+markers = [
+  "live: calls the production API; needs NOVITORA_API_KEY, a test key is enough",
+  "quiet: looks at the events itself, so it is not a part of a run with --told",
+]
 
 [tool.ruff]
 line-length = 120

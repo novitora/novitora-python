@@ -10,6 +10,7 @@
   `uv run python scripts/check_ownership_notices.py --verify-vendored notices/ownership-notice.json --repo-dir . --checks notices/surface-checks.json && uv run python scripts/check_headers.py --check`.
 - `uv run python scripts/generate.py --check` fails when the generated files are not what `openapi/openapi.json` and
   `names.json` produce; `uv run python scripts/generate.py --fetch` downloads the live document and generates again.
+- `uv run pytest -n 4 --told` runs every test once more, with the log on and a function that raises at each event.
 - `uv run pytest -m live tests/live` runs the live list against `NOVITORA_BASE_URL` with `NOVITORA_API_KEY`. A test key is
   enough.
 - **CI's `Shared scenarios`** takes the packed package through every scenario of
@@ -56,6 +57,9 @@
   (`_last_calls.py`). Only numbers, words from its two lists and our own request id, only to `base_url`, and nothing of the
   second part with `telemetry=False`. No request is ever made for it.
 - **Newer than this library:** unknown tools, fields, states and codes pass through. Never add a list of formats.
+- **What `on_event` tells** is a list of fields in `_events.py`, the same in every language, and `tests/fixtures/events.json` is one run as all of them have to
+  tell it. A type or a field can be added, none goes. A key, a link, a file name, an option's value and `reference` never
+  stand in one, and a request that was not sent is not told.
 - The repository's version stays `0.0.0.dev0`; `scripts/set_version.py` sets the real one at release.
 - Build only with `scripts/build.sh` (hatchling pinned by hash in `build-constraints.txt`); `dist_check.py` installs
   only what `uv.lock` pins, with hashes. Nothing in the release job may come from PyPI unhashed.
@@ -77,7 +81,8 @@
 `src/novitora/_client.py` run, start, wait, upload, download, batches · `_steps.py` requests, repeats, the key ·
 `_last_calls.py` how the calls before ended · `_runners.py` the two ways to run them, connections, certificates ·
 `_files.py` what a file field takes, forms, uploads in parts · `_streams.py` files that are still on their way ·
-`_download.py` results · `_then_delete.py` what goes after a save · `_webhooks.py` the check of a call ·
+`_download.py` results · `_then_delete.py` what goes after a save · `_events.py` what the library says about its work,
+`_report.py` the report of an error, `otel.py` the same for OpenTelemetry · `_webhooks.py` the check of a call ·
 `_webhook_handler.py` what frameworks take · `types.py`, `_resources.py`, `_tools.py` generated · `tests/` tests against
 a server that breaks on purpose, each with both clients · `tests/live/` the list every language runs · `scripts/release/`
 the number, the build and the parts of a release, with their tests (`node --test "scripts/release/*.test.mjs"`).

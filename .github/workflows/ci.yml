@@ -34,6 +34,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pyright
       - run: uv run pytest -n 4
+      - name: The same with the log on and a function that raises at each event
+        run: uv run pytest -n 4 --told
       - name: Generated types match the committed spec
         run: uv run python scripts/generate.py --check
       - name: No public name of the last release is gone
@@ -102,7 +104,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           repository: novitora/novitora-test-server
-          ref: 29828e3ea93a06fb0473a34c8d3e26a61926e1cf
+          ref: fd6019366bb11eda896957099a4b1470bc647b79
           path: out/test-server
           persist-credentials: false
       - name: The package that a customer would get goes through every scenario

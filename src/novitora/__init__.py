@@ -29,8 +29,10 @@ from ._errors import (
     ServerError,
     WebhookVerificationError,
 )
+from ._events import CallEvent, JobEvent, NovitoraEvent, ProgressEvent, RetryEvent, RunEvent
 from ._files import File, FileInput, LocalFile, from_path
 from ._pages import AsyncPages, Page, Pages
+from ._report import ErrorReport, error_report
 from ._steps import RequestOptions
 from ._streams import ByteStream, StreamFile, from_stream
 from ._version import __version__
@@ -46,30 +48,38 @@ __all__ = [
     "AsyncPages",
     "AuthenticationError",
     "ByteStream",
+    "CallEvent",
     "ConflictError",
     "Download",
     "DownloadSource",
+    "ErrorReport",
     "File",
     "FileInput",
     "InvalidRequestError",
+    "JobEvent",
     "JobFailedError",
     "JobWarningError",
     "LocalFile",
     "NotFoundError",
     "Novitora",
     "NovitoraError",
+    "NovitoraEvent",
     "Page",
     "Pages",
     "PaymentRequiredError",
     "PermissionDeniedError",
+    "ProgressEvent",
     "RateLimitError",
     "RequestOptions",
+    "RetryEvent",
+    "RunEvent",
     "ServerError",
     "StreamFile",
     "WebhookAnswer",
     "WebhookStore",
     "WebhookVerificationError",
     "__version__",
+    "error_report",
     "from_path",
     "from_stream",
     "handle_webhook",

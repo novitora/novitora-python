@@ -378,7 +378,7 @@ def test_then_delete_leaves_nothing_on_the_server(
     assert target.read_bytes() == b"the result"
     assert store.jobs == {}
     assert list(store.files) == [own["id"]]
-    assert caplog.records == []
+    assert [one for one in caplog.records if one.levelno >= logging.WARNING] == []
 
 
 def test_then_delete_deletes_nothing_when_the_save_failed_and_says_it_when_only_the_deleting_did(
@@ -501,7 +501,7 @@ def test_a_job_with_a_file_that_was_not_saved_stays_and_one_line_says_so(
     assert [one.path for one in store.seen if one.method == "DELETE"] == ["/v1/files/file_1out0"]
     assert list(store.jobs) == ["job_1"]
     assert [one.getMessage() for one in caplog.records if "job_1 stays, because it has 1 more" in one.getMessage()]
-    assert len(caplog.records) == 1
+    assert len([one for one in caplog.records if one.levelno >= logging.WARNING]) == 1
     text = {**done["outputs"][1], "url": f"{store.url}/d/r", "size": 10}
     do(store.server, lambda client: save(client.download(text), tmp_path, then_delete=True))
     assert [one.path for one in store.seen if one.method == "DELETE"][-1] == "/v1/files/file_1out1"

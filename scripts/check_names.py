@@ -32,6 +32,7 @@ def git(*arguments: str) -> Optional[str]:
 def names_of(read: Callable[[str], str]) -> Set[str]:
     table = json.loads(read("names.json"))
     names = {*table["helpers"], *(f"option {one}" for one in table["options"])}
+    names |= {f"event {one}" for one in table.get("events", [])}
     names |= {one for one in table["calls"].values() if one}
     for node in ast.parse(read("src/novitora/__init__.py")).body:
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "__all__":

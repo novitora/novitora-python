@@ -41,8 +41,8 @@ import anyio
 import anyio.to_thread
 
 from ._errors import NovitoraError, WebhookVerificationError
+from ._events import log
 from ._runners import without_our_way
-from ._steps import log
 from ._webhooks import verify_webhook
 
 KNOWN = {"job.succeeded", "job.failed", "job.canceled", "batch.finished", "batch.canceled", "webhook.test"}

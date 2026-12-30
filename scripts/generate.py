@@ -110,10 +110,9 @@ def render_types(spec: dict[str, Any], calls: list[dict[str, Any]]) -> str:
         " later: an answer you kept from before has none\nof them. New ones can come, so skip what you do not know. In what"
         " you send, every field may be left out here: the API\nlooks at that when the call is made.\n"
         '"""\n\n',
-        "from __future__ import annotations\n\nimport sys\n",
-        "from typing import Any, Dict, Generic, List, Literal, Optional, Sequence, TypeVar\n\n",
+        "from __future__ import annotations\n\n",
+        "from typing import Any, Dict, Generic, List, Literal, Optional, Sequence, TypedDict, TypeVar\n\n",
         "from ._files import FileInput\n\n",
-        "if sys.version_info >= (3, 11):\n    from typing import TypedDict\nelse:\n    from typing_extensions import TypedDict\n\n",
         'Data = TypeVar("Data")\n\n\n',
     ]
     for name, schema in spec["components"]["schemas"].items():
@@ -273,9 +272,8 @@ def render_resources(spec: dict[str, Any], calls: list[dict[str, Any]], names: d
 
     out = [
         '"""One method for each call of the API, for both clients."""\n\nfrom __future__ import annotations\n\n',
-        "import sys\nfrom typing import TYPE_CHECKING, Optional, Sequence, Union\n\n",
+        "from typing import TYPE_CHECKING, Optional, Sequence, Union, Unpack\n\n",
         "from ._pages import AsyncPages, Pages\nfrom ._runners import quiet\nfrom ._steps import Call, RequestOptions, segment\n\n",
-        "if sys.version_info >= (3, 11):\n    from typing import Unpack\nelse:\n    from typing_extensions import Unpack\n\n",
         "if TYPE_CHECKING:\n    from . import types as t\n    from ._runners import AsyncRunner, Runner\n\n\n",
     ]
     for name, methods in sorted(groups.items()):
@@ -297,10 +295,9 @@ def render_tools(calls: list[dict[str, Any]]) -> str:
     out = [
         "# pyright: reportOverlappingOverload=false\n",
         '"""What run() and start() take for each tool. Only type checkers and editors read this file."""\n\n',
-        "from __future__ import annotations\n\nimport sys\n",
-        "from typing import Any, Callable, Literal, Mapping, Optional, Protocol, overload\n\n",
+        "from __future__ import annotations\n\n",
+        "from typing import Any, Callable, Literal, Mapping, Optional, Protocol, Unpack, overload\n\n",
         "from . import types as t\nfrom ._steps import RequestOptions\n\n",
-        "if sys.version_info >= (3, 11):\n    from typing import Unpack\nelse:\n    from typing_extensions import Unpack\n",
         '\n\nclass InputDoesNotFitTheTool:\n    """What a type checker sees when a field is misspelt: nothing can be done with it."""\n',
     ]
     for name, of, usual, asynchronous, waits in (

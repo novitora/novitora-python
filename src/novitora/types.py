@@ -11,15 +11,9 @@ looks at that when the call is made.
 
 from __future__ import annotations
 
-import sys
-from typing import Any, Dict, Generic, List, Literal, Optional, Sequence, TypeVar
+from typing import Any, Dict, Generic, List, Literal, Optional, Sequence, TypedDict, TypeVar
 
 from ._files import FileInput
-
-if sys.version_info >= (3, 11):
-    from typing import TypedDict
-else:
-    from typing_extensions import TypedDict
 
 Data = TypeVar("Data")
 

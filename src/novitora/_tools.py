@@ -7,16 +7,10 @@
 
 from __future__ import annotations
 
-import sys
-from typing import Any, Callable, Literal, Mapping, Optional, Protocol, overload
+from typing import Any, Callable, Literal, Mapping, Optional, Protocol, Unpack, overload
 
 from . import types as t
 from ._steps import RequestOptions
-
-if sys.version_info >= (3, 11):
-    from typing import Unpack
-else:
-    from typing_extensions import Unpack
 
 
 class InputDoesNotFitTheTool:

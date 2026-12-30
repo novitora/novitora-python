@@ -188,7 +188,7 @@ def test_reading_a_slow_stream_does_not_stop_the_event_loop(serve: Serve) -> Non
 
 
 class OnlyReads:
-    """The body of an answer in some libraries, and in Python 3.10 a file of `tempfile` that stands in memory."""
+    """The body of an answer in some libraries."""
 
     def read(self) -> bytes:
         return b"fifth"
@@ -810,10 +810,10 @@ def test_a_part_that_nobody_asked_for_is_never_the_whole_result(
 @pytest.mark.parametrize(
     ("coding", "body", "is_whole"),
     [
-        ("gzip", gzip.compress(CONTENT), True),
-        ("identity, gzip", gzip.compress(CONTENT), True),
+        ("gzip", gzip.compress(CONTENT, mtime=0), True),
+        ("identity, gzip", gzip.compress(CONTENT, mtime=0), True),
         ("compress", CONTENT, False),
-        ("identity gzip", gzip.compress(CONTENT), False),
+        ("identity gzip", gzip.compress(CONTENT, mtime=0), False),
     ],
 )
 def test_what_something_on_the_way_packed_is_unpacked_or_an_error(

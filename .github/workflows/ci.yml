@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -50,7 +50,7 @@ jobs:
           node --test "scripts/release/*.test.mjs"
           node scripts/release/check-workflows.mjs
       - name: The oldest packages we allow work too
-        if: matrix.python == '3.10'
+        if: matrix.python == '3.11'
         run: uv run --resolution lowest-direct pytest -n 4
 
   systems:

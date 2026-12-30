@@ -1,0 +1,17 @@
+{
+  "repository": "novitora-python",
+  "package": "novitora",
+  "version": "1.10.0",
+  "commit": "a59df0f0891dfbb0d3cc56e8d3a222a8fdcd7d19",
+  "files": {
+    "novitora-1.10.0-py3-none-any.whl": "sha256:ce710ed2740c5dd3eec45f22ed93ed99d0a1b630ec2c8e2c4928a1920407572c",
+    "novitora-1.10.0.tar.gz": "sha256:633cfaef915c20821a1fc68e92cdcf9e15923ac73f2267ecb4e391e5503d4ec1"
+  },
+  "pull_requests": {
+    "37": "files of any size as a stream, one time limit for a whole call, and results that are deleted once they are saved"
+  },
+  "new_packages": [],
+  "changed_workflows": [],
+  "signed_at": "2026-12-30T11:43:52Z",
+  "key": "novitora-2026-1"
+}

@@ -36,7 +36,7 @@ const TRUSTED_ACTIONS = {
 };
 const TRUSTED_COMMANDS = [
   /^node scripts\/(?:check-npm-version|release\/release-on-github)\.mjs(?: out)?$/,
-  /^scripts\/(?:publish-npm|report-spec-drift)\.sh(?: "?out\/[\w.${}-]+"?)?$/,
+  /^scripts\/(?:publish-npm|report-spec-drift)\.sh(?: "out\/(?:[\w.-]|\$\{VERSION\})+")?$/,
   /^scripts\/release\/take-packages\.sh$/,
   /^python3 scripts\/verify_pypi\.py(?: --before)? "\$VERSION"$/,
 ];
@@ -77,7 +77,7 @@ export function readYaml(text) {
   };
   // `rest` is what stands behind "- " or "key:", `indent` where the line's own key begins.
   const readValue = (rest, indent, line) => {
-    if (/^[|>][+-]?$/.test(rest)) return blockScalar(indent);
+    if (/^\|[+-]?$/.test(rest)) return blockScalar(indent);
     if (rest && !rest.startsWith("#")) return scalar(rest, line);
     const below = next();
     if (!below || below.indent < indent || (below.indent === indent && !below.raw.trim().startsWith("- "))) return null;
@@ -152,7 +152,7 @@ export function checkWorkflow(name, text, lock) {
     }
     return value;
   };
-  for (const line of text.split("\n")) {
+  for (const line of text.replace(/\\\n\s*/g, "").split("\n")) {
     if (!/^\s*#/.test(line) && FETCHES_AND_RUNS.test(line)) fail(`"${line.trim()}" can run a stranger's program`);
   }
   onlyKeys(workflow, WORKFLOW_KEYS, fail);
@@ -221,7 +221,9 @@ export function checkScript(name, text, { handsOver = false } = {}) {
 
 /** The packages in a package-lock.json that npm could not check. */
 export function checkLockFile(text) {
-  return Object.entries(JSON.parse(text).packages ?? {})
+  const { packages } = JSON.parse(text);
+  if (!isMap(packages) || !Object.hasOwn(packages, "")) return ["package-lock.json: is not written as npm does today"];
+  return Object.entries(packages)
     .filter(([path]) => path)
     .filter(
       ([, one]) =>

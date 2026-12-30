@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -115,6 +116,9 @@ def main() -> None:
         sys.exit("usage: parts.py <release.json> <folder with the files that go out>")
     release = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     folder = Path(sys.argv[2])
+    expected = os.environ.get("VERSION", release["version"])
+    if not release["version"] or release["version"] != expected:
+        sys.exit(f"parts: {sys.argv[1]} plans {release['version']}, and this run makes {expected}")
     repository = json.loads((ROOT / "scripts/release/about.json").read_text(encoding="utf-8"))["repository"]
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     files = {path.name: path.read_bytes() for path in folder.iterdir()}

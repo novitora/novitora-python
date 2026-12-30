@@ -36,6 +36,12 @@ test("a commit that asks for a new first number stops the release, whatever its 
     assert.throws(() => next("feat: z", message), /new first number/, message);
   }
   assert.equal(next("fix: say what a breaking change is"), "1.7.4");
+  assert.equal(next("fix: a\n\nA commit that brings a\nbreaking change stops the release."), "1.7.4");
+});
+
+test("a message with the line ends of Windows reads the same", () => {
+  const { pull_request, subject, type } = commit("feat: add retries (#42)\r\n\r\nDetails");
+  assert.deepEqual({ pull_request, subject, type }, { pull_request: 42, subject: "add retries", type: "feat" });
 });
 
 test("a commit that was taken back before it went out does not count, and neither does what took it back", () => {

@@ -6,10 +6,16 @@
 // Makes the release on GitHub from release.json and the list of parts in the folder. It begins as a draft, gets the list,
 // and is published then, which makes the tag: a release that is out cannot be changed any more. It can be started again
 // at any point: a draft that was left behind is made anew, and a release that is out is only checked. Where about.json
-// says so, the tag of the first number (`v1`) moves along afterwards. It needs only Node.js.
+// says so, the tag of the first number (`v1`) moves along afterwards. When a newer version is out by then, neither that
+// tag nor GitHub's "latest" goes back to this one. It needs only Node.js.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+
+const isNewer = (one, other) => {
+  const at = one.findIndex((number, place) => number !== other[place]);
+  return at >= 0 && one[at] > other[at];
+};
 
 export async function releaseOnGitHub({ release, list, repository, commit, movingMajorTag, send, say = () => {} }) {
   const { version, notes } = release;
@@ -22,6 +28,16 @@ export async function releaseOnGitHub({ release, list, repository, commit, movin
     if (ref?.object.type !== "tag") return ref?.object.sha;
     return (await send("GET", `${base}/git/tags/${ref.object.sha}`)).object.sha;
   };
+
+  const newer = [];
+  for (let page = 1, refs = [0]; refs.length; page++) {
+    refs = await send("GET", `${base}/git/matching-refs/tags/v?per_page=100&page=${page}`);
+    for (const { ref } of refs) {
+      const numbers = /^refs\/tags\/v(\d+)\.(\d+)\.(\d+)$/.exec(ref)?.slice(1).map(Number);
+      if (numbers && isNewer(numbers, version.split(".").map(Number))) newer.push(numbers);
+    }
+    if (refs.length < 100) break;
+  }
 
   const there = await commitOf(tag);
   if (there && there !== commit) throw new Error(`${tag} is already the tag of ${there}`);
@@ -38,14 +54,18 @@ export async function releaseOnGitHub({ release, list, repository, commit, movin
     });
     const address = `${draft.upload_url.replace(/\{.*$/, "")}?name=${encodeURIComponent(list.name)}`;
     await send("POST", address, { bytes: list.bytes });
-    await send("PATCH", `${base}/releases/${draft.id}`, { json: { draft: false, make_latest: "true" } });
+    await send("PATCH", `${base}/releases/${draft.id}`, {
+      json: { draft: false, make_latest: newer.length ? "false" : "true" },
+    });
     const made = await commitOf(tag);
     if (made !== commit) throw new Error(`${tag} points at ${made}, not at ${commit}`);
     say(`${tag} is out`);
   }
 
-  if (movingMajorTag) {
-    const major = tag.split(".")[0];
+  const major = tag.split(".")[0];
+  if (movingMajorTag && newer.some(([first]) => `v${first}` === major)) {
+    say(`${major} stays at a newer version`);
+  } else if (movingMajorTag) {
     const before = await commitOf(major);
     if (before && before !== commit) {
       await send("PATCH", `${base}/git/refs/tags/${major}`, { json: { sha: commit, force: true } });

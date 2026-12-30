@@ -22,6 +22,7 @@ function gitHub({ breaks, tags = {} } = {}) {
       if (missing) return undefined;
       throw new Error("404");
     };
+    if (address.includes("/git/matching-refs/")) return Object.keys(state.tags).map((one) => ({ ref: `refs/tags/${one}` }));
     const [, tag] = /\/git\/ref\/tags\/(.+)$/.exec(address) ?? [];
     if (tag) return state.tags[tag] ? { object: { type: "commit", sha: state.tags[tag] } } : none();
     if (address.includes("/releases/tags/")) {
@@ -72,7 +73,7 @@ test("the list of parts is there before the release is out", async () => {
   );
   assert.equal(github.state.tags["v1.8.0"], commit);
   const order = github.state.calls.map((call) => call.split(" ")[0]).join(" ");
-  assert.equal(order, "GET GET GET POST POST PATCH GET");
+  assert.equal(order, "GET GET GET GET POST POST PATCH GET");
   assert.equal(github.state.tags.v1, undefined);
 });
 
@@ -97,6 +98,21 @@ test("v1 moves only where it should, and only after the release is out", async (
   const first = gitHub();
   await run(first, { movingMajorTag: true });
   assert.equal(first.state.tags.v1, commit);
+});
+
+test("an old run that is started again takes nothing back", async () => {
+  const newer = "e".repeat(40);
+  for (const tags of [{ "v1.8.1": newer }, { "v1.10.0": newer }]) {
+    const github = gitHub({ tags: { ...tags, v1: newer } });
+    await run(github, { movingMajorTag: true });
+    await run(github, { movingMajorTag: true });
+    assert.equal(github.state.tags.v1, newer);
+    assert.equal(github.state.releases[0].make_latest, "false");
+  }
+  const github = gitHub({ tags: { "v1.7.9": newer, "v2.0.0": newer, v1: newer } });
+  await run(github, { movingMajorTag: true });
+  assert.equal(github.state.tags.v1, commit);
+  assert.equal(github.state.releases[0].make_latest, "false");
 });
 
 test("it stops when the tag, the commit or the release is another one", async () => {

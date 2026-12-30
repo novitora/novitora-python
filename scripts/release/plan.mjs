@@ -28,7 +28,7 @@ const newestOf = (tags) =>
 
 /** What one commit message asks for. */
 export function readCommit(sha, message) {
-  const [subject = "", ...rest] = message.split("\n");
+  const [subject = "", ...rest] = message.replaceAll("\r\n", "\n").split("\n");
   const body = rest.join("\n");
   const [, type, scope, mark, text] = /^(\w+)(?:\(([^()]*)\))?(!)?: (.+)$/.exec(subject) ?? [];
   const reverted = /^Revert\b/i.test(subject) ? /This reverts commit ([0-9a-f]{7,40})/i.exec(body)?.[1] : undefined;
@@ -39,7 +39,7 @@ export function readCommit(sha, message) {
     type: reverted ? "revert" : (type?.toLowerCase() ?? null),
     scope: scope || null,
     subject: (text ?? subject).replace(/ \(#\d+\)$/, ""),
-    breaking: Boolean(mark) || /^[\s*|]*BREAKING[ -]CHANGE\b/im.test(message),
+    breaking: Boolean(mark) || /^[\s*|]*BREAKING[ -]CHANGE(?::| #)/im.test(message),
     reverted: reverted ?? null,
   };
 }

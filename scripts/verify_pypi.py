@@ -12,17 +12,20 @@ SHA-256 digest. A re-run of the publish job skips files that are already up, so 
 release on PyPI is the one this workflow built.
 
 With --before it runs ahead of the upload and does not wait: it fails when PyPI already holds a file of this version
-that is not in dist/ with the same digest, so that an upload that broke off is never completed with other files.
+that is not in dist/ with the same digest, so that an upload that broke off is never completed with other files. It
+also fails when a newer version is out, for an old run that somebody starts again.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Iterable
 from pathlib import Path
 
 DIST = Path(__file__).resolve().parent.parent / "dist"
@@ -55,8 +58,8 @@ def published(version: str) -> dict[str, str]:
     return {}
 
 
-def already_there(version: str) -> dict[str, str]:
-    """The files of this version that PyPI holds. The page of all versions always exists, so no "not found" is kept
+def on_pypi() -> dict[str, str]:
+    """Every file that PyPI holds of the library. The page of all versions always exists, so no "not found" is kept
     by a cache on the way and seen again after the upload."""
     request = urllib.request.Request(
         "https://pypi.org/simple/novitora/",
@@ -64,8 +67,14 @@ def already_there(version: str) -> dict[str, str]:
     )
     with urllib.request.urlopen(request, timeout=30) as response:
         files = json.load(response)["files"]
-    names = (f"novitora-{version}-", f"novitora-{version}.tar.gz")
-    return {f["filename"]: f["hashes"]["sha256"] for f in files if f["filename"].startswith(names)}
+    return {f["filename"]: f["hashes"]["sha256"] for f in files}
+
+
+def newer_than(version: str, files: Iterable[str]) -> str | None:
+    """The newest version among these files, when it is newer than this one."""
+    found = (re.fullmatch(r"novitora-(\d+)\.(\d+)\.(\d+)\.tar\.gz", name) for name in files)
+    newest = max((tuple(int(part) for part in one.groups()) for one in found if one), default=(0,))
+    return ".".join(map(str, newest)) if newest > tuple(int(part) for part in version.split(".")) else None
 
 
 def main() -> None:
@@ -76,7 +85,12 @@ def main() -> None:
     if not local:
         fail("dist/ is empty")
     if before:
-        there = already_there(sys.argv[2])
+        version, files = sys.argv[2], on_pypi()
+        names = (f"novitora-{version}-", f"novitora-{version}.tar.gz")
+        there = {name: digest for name, digest in files.items() if name.startswith(names)}
+        newer = newer_than(version, files)
+        if newer and not there:
+            fail(f"{newer} is out already and holds these changes, so {version} does not go out any more")
         for name, digest in sorted(there.items()):
             if local.get(name) != digest:
                 fail(f"{name} is on PyPI already with SHA-256 {digest}, the built file has {local.get(name)}")

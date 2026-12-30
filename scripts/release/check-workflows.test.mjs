@@ -62,10 +62,25 @@ test("no stored secret, no right for all, and no right that is not written out",
   assert.match(checkWorkflow("ci.yml", workflow(), lock).join(), /not in actions\.lock/);
 });
 
+test("a script that hands over gets only the version", () => {
+  const publish = (file) => wrong({ steps: `      - run: scripts/publish-npm.sh "out/${file}"` });
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: it is what a workflow says
+  assert.equal(publish("novitora-sdk-${VERSION}.tgz"), "");
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: it is what a workflow says
+  for (const file of ["${{github.head_ref}}", "${OTHER}.tgz", "$(id).tgz", "../x.tgz"]) assert.notEqual(publish(file), "", file);
+  assert.match(wrong({ steps: "      - run: |\n          npm \\\n            exec x" }), /stranger's program/);
+});
+
 test("a package without its address on npm or its checksum is found", () => {
-  const good = { version: "1.0.0", resolved: "https://registry.npmjs.org/a/-/a-1.0.0.tgz", integrity: `sha512-${"A".repeat(86)}==` };
-  const found = (one) => checkLockFile(JSON.stringify({ packages: { "": { name: "x" }, "node_modules/a": one } })).length;
+  const good = {
+    version: "1.0.0",
+    resolved: "https://registry.npmjs.org/a/-/a-1.0.0.tgz",
+    integrity: `sha512-${"A".repeat(86)}==`,
+  };
+  const found = (one) =>
+    checkLockFile(JSON.stringify({ packages: { "": { name: "x" }, "node_modules/a": one } })).length;
   assert.equal(found(good), 0);
+  for (const old of [{}, { dependencies: {} }, { packages: {} }]) assert.equal(checkLockFile(JSON.stringify(old)).length, 1);
   for (const bad of [
     { version: "1.0.0" },
     { ...good, integrity: undefined },
@@ -87,6 +102,7 @@ test("what it cannot read, it refuses", () => {
     "a space before the colon of run": { steps: "      - run : npm ci" },
     "a space before the colon of uses": { steps: "      - uses : some/action@v1" },
     "a job that is set in deeper": { job: "    permissions:\n      id-token: write\n      env:\n        A: b" },
+    "a text that is folded": { steps: "      - run: >\n          npm\n          exec x" },
     "an anchor": { steps: "      - &a\n        run: npm ci" },
     "a step in braces": { steps: "      - { run: npm ci }" },
     "a key in quotes": { steps: '      - "run": npm ci' },

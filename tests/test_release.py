@@ -84,3 +84,16 @@ def test_an_upload_that_broke_off_is_completed_only_with_the_same_files(
     for other in ({wheel: "0"}, {"novitora-1.8.0-cp313-none-any.whl": same}):
         with pytest.raises(SystemExit):
             verify_pypi(monkeypatch, tmp_path, other).main()
+
+
+def test_an_old_run_that_is_started_again_puts_no_old_version_out(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    wheel = "novitora-1.8.0-py3-none-any.whl"
+    (tmp_path / wheel).write_bytes(b"wheel")
+    for newer in ("1.8.1", "1.10.0", "2.0.0"):
+        there = {f"novitora-{newer}.tar.gz": "0"}
+        with pytest.raises(SystemExit):
+            verify_pypi(monkeypatch, tmp_path, there).main()
+        # What had gone out in part may still be completed.
+        verify_pypi(monkeypatch, tmp_path, {**there, wheel: hashlib.sha256(b"wheel").hexdigest()}).main()

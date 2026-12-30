@@ -188,7 +188,7 @@ def test_reading_a_slow_stream_does_not_stop_the_event_loop(serve: Serve) -> Non
 
 
 class OnlyReads:
-    """The body of an answer in some libraries, and in Python 3.10 a file of `tempfile` that stands in memory."""
+    """The body of an answer in some libraries."""
 
     def read(self) -> bytes:
         return b"fifth"

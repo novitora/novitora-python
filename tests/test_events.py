@@ -40,6 +40,8 @@ from novitora import (
     save,
 )
 from novitora._events import Work
+from novitora._runners import Runner
+from novitora._steps import Late, Send
 from novitora.otel import open_telemetry
 
 pytestmark = pytest.mark.quiet
@@ -360,6 +362,32 @@ def test_the_end_of_max_total_is_told_as_time_and_not_as_stopped(serve: Serve, d
         "GET /v1/jobs/{id}",
         "job_1",
     )
+
+
+def test_no_other_try_is_told_when_a_request_had_only_the_rest_of_max_total(
+    serve: Serve, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    limits: List[float] = []
+
+    def ends_early(_: Runner, step: Send, seconds: float) -> Any:
+        """As with a clock that goes in big steps: the request is over, and the clock shows that some time is left."""
+        step.leaves()
+        limits.append(seconds)
+        raise Late("it took too long")
+
+    monkeypatch.setattr(Runner, "send", ends_early)
+    events: List[NovitoraEvent] = []
+    with Novitora(api_key=KEY, on_event=events.append) as client:
+        with pytest.raises(APITimeoutError, match="max_total"):
+            client.jobs.get("job_1", max_total=5)
+        assert [event["type"] for event in events] == ["call"]
+        assert len(limits) == 1
+        # A limit of its own that is shorter leaves time for the next try.
+        events.clear()
+        with pytest.raises(APITimeoutError, match="did not answer"):
+            client.jobs.get("job_1", max_total=60, timeout=0.01)
+        assert [event["type"] for event in events] == ["retry"] * (len(limits) - 2) + ["call"]
+        assert len(limits) > 2
 
 
 def test_a_request_that_max_total_did_not_let_out_is_not_told(serve: Serve, do: Do) -> None:

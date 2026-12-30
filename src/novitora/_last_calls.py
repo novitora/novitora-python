@@ -12,13 +12,12 @@ address, a text or a key: whatever is added here has to stay like that, because 
 
 from __future__ import annotations
 
-import math
 import os
 import re
 from collections import deque
 from contextvars import ContextVar
 from time import monotonic
-from typing import Any, Deque, Generator, List, Literal, Optional, Protocol, TypeVar, Union
+from typing import Any, Deque, Generator, List, Literal, Mapping, Optional, Protocol, TypeVar, Union
 from weakref import WeakKeyDictionary
 
 from ._errors import APIConnectionError, APIError, APITimeoutError, NovitoraError
@@ -37,8 +36,17 @@ LONGEST_MS = 999_999_999
 
 
 ends: WeakKeyDictionary[NovitoraError, End] = WeakKeyDictionary()
-time_over: ContextVar[float] = ContextVar("novitora_time_over", default=math.inf)
-"""When the ``max_total`` of the call at work is over. An async call is cancelled then, as when its caller stops it."""
+
+
+class Limit(Protocol):
+    """The clock of a call with ``max_total``."""
+
+    end: float
+    request: Optional[Mapping[str, Any]]
+
+
+time_over: ContextVar[Optional[Limit]] = ContextVar("novitora_time_over", default=None)
+"""That of the call at work. When it is over an async call is cancelled, as when its caller stops it."""
 
 
 def ends_as(end: End, error: NovitoraError) -> NovitoraError:
@@ -56,7 +64,8 @@ class Ending(Protocol):
 def end_of(error: BaseException) -> Optional[End]:
     """None for a slip in the caller's own code, which was no call at all."""
     if isinstance(error, GeneratorExit):  # a flow ends with it when what ran it was stopped
-        return "late" if monotonic() >= time_over.get() - 0.01 else "stopped"
+        limit = time_over.get()
+        return "late" if limit and monotonic() >= limit.end - 0.01 else "stopped"
     if isinstance(error, APITimeoutError):
         return "late"
     if isinstance(error, APIConnectionError):

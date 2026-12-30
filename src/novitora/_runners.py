@@ -523,6 +523,7 @@ class Runner:
     def send(self, step: Send, seconds: float) -> Answer:
         clock = Clock(seconds)
         http = self.open().http
+        step.leaves()
         with plainly():
             response = http.send(request_of(http, step, clock), stream=True, follow_redirects=False)
             step.is_answered = True
@@ -631,6 +632,8 @@ class AsyncRunner:
                 try:
                     if total is None or isinstance(step, (Close, Within)):
                         value = await self.do(step)
+                    elif not total.left():
+                        raise TimeOver()
                     else:
                         with anyio.move_on_after(total.left()) as scope:
                             value = await self.do(step)
@@ -643,7 +646,7 @@ class AsyncRunner:
 
     async def do(self, step: Step) -> Any:
         if isinstance(step, Within):
-            before = time_over.set(step.total.end)
+            before = time_over.set(step.total)
             try:
                 return await self.run(step.flow, step.total)
             except TimeOver as over:
@@ -680,6 +683,7 @@ class AsyncRunner:
     async def send(self, step: Send) -> Answer:
         clock = Clock(step.timeout)
         http = self.open().http
+        step.leaves()
         with plainly():
             response = await http.send(request_of(http, step, clock), stream=True, follow_redirects=False)
             step.is_answered = True

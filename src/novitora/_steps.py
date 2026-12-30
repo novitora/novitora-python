@@ -21,6 +21,7 @@ import sys
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
+from functools import partial
 from time import monotonic
 from typing import (
     TYPE_CHECKING,
@@ -168,6 +169,8 @@ class Total:
             raise NovitoraError("max_total is a number of seconds, more than 0.")
         self.seconds = seconds
         self.end = monotonic() + seconds
+        self.request: Optional[Mapping[str, Any]] = None
+        """What was on its way when an async call was over, for ``error_report()``."""
 
     def left(self) -> float:
         return max(0.0, self.end - monotonic())
@@ -177,6 +180,7 @@ class Total:
         more = f" {over}" if str(over) else ""
         late = APITimeoutError(f"The {self.seconds:g} seconds of `max_total` are over.{more}")
         late.__dict__.update(over.__dict__)
+        late._request = late._request or self.request
         return late
 
 
@@ -210,6 +214,8 @@ class Send:
     content: Union[bytes, Body, None] = field(repr=False)
     timeout: float
     stream: bool
+    leaves: Callable[[], None] = field(repr=False)
+    """Called when it goes out. When the time of the whole call is over before, it never does."""
     is_answered: bool = False
     """True as soon as the answer has begun."""
 
@@ -645,8 +651,8 @@ def tries_of(
         if tells and sent > 1:
             ours["novitora-attempt"] = str(min(sent, 99))
         # A redirect is never followed: it would take the key to wherever it leads.
-        sending = Send(call.method, url, {**headers, **ours}, secret, body, limit, stream)
-        watch.sent(call.method, call.path if own else "", url)
+        leaves = partial(watch.sent, call.method, call.path if own else "", url)
+        sending = Send(call.method, url, {**headers, **ours}, secret, body, limit, stream, leaves)
         try:
             answer: Answer = yield sending
             if secret and len(secret.text) >= 8:

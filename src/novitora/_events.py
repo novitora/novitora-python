@@ -36,7 +36,7 @@ from typing import (
 from urllib.parse import urlsplit
 
 from ._errors import APIError, APITimeoutError, JobFailedError, NovitoraError, did_nothing
-from ._last_calls import end_of
+from ._last_calls import end_of, time_over
 
 if TYPE_CHECKING:
     from ._steps import Answer
@@ -274,8 +274,11 @@ class Watch:
         self.ms = (monotonic() - self.began) * 1000
         if self.work:
             self.work.call(self, answer, error)
+        request = {"call": self.call, "attempts": self.attempts, "ms": self.ms}
         if isinstance(error, NovitoraError):
-            error._request = {"call": self.call, "attempts": self.attempts, "ms": self.ms}
+            error._request = request
+        elif error and end_of(error) == "late" and (limit := time_over.get()):
+            limit.request = request  # the error comes later, from the clock
 
 
 class Work:

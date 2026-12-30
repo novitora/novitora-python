@@ -362,6 +362,42 @@ def test_the_end_of_max_total_is_told_as_time_and_not_as_stopped(serve: Serve, d
     )
 
 
+def test_a_request_that_max_total_did_not_let_out_is_not_told(serve: Serve, do: Do) -> None:
+    server = serve(lambda _, reply, count: reply.json(200, job("running")))
+    events: List[Dict[str, Any]] = []
+    input = {"file": "https://example.com/a", "to": "pdf"}
+    with pytest.raises(APITimeoutError, match="max_total") as caught:
+        do(
+            server,
+            lambda client: client.run("convert", input, max_total=0.5, on_update=lambda _: REAL_SLEEP(0.6)),
+            on_event=events.append,
+        )
+    assert [request.method for request in server.seen] == ["POST"]
+    assert [event["call"] for event in events if event["type"] == "call"] == ["POST /v1/tools/convert"]
+    assert events[-1]["error"] == "APITimeoutError"
+    assert "call" not in error_report(caught.value)
+
+
+def test_the_report_names_the_request_that_max_total_ended(serve: Serve, do: Do, tmp_path: Path) -> None:
+    server = serve(lambda _, reply, count: REAL_SLEEP(1))
+    link = {"id": "file_1", "url": f"{server.url}/get?token=secret"}
+
+    def upload(client: Any) -> Any:
+        return client.files.upload(b"small", max_total=0.3)
+
+    def fetch(client: Any) -> Any:
+        # An async download begins inside `save()`, and has its time.
+        own: Dict[str, Any] = {"max_total": 0.3} if isinstance(client, Novitora) else {}
+        return save(client.download(link, **own), tmp_path / "r", max_total=0.3)
+
+    for name, call in (("POST /v1/files", upload), ("GET {result}", fetch)):
+        with pytest.raises(APITimeoutError, match="max_total") as caught:
+            do(server, call)
+        report = error_report(caught.value)
+        assert (report.get("call"), report.get("attempts")) == (name, 1)
+        assert 200 < report.get("ms", 0) < 1000
+
+
 def test_a_stream_tells_of_each_part(serve: Serve, do: Do) -> None:
     events: List[Dict[str, Any]] = []
     size = 40 * MB

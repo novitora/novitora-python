@@ -635,7 +635,7 @@ async def _in_time(total: Optional[Total], coming: Awaitable[AsyncDownload]) -> 
     if total is None:
         return await coming
     wanted.set(None)
-    before = time_over.set(total.end)
+    before = time_over.set(total)
     try:
         with anyio.move_on_after(total.left()):
             return await coming

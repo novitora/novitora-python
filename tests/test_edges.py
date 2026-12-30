@@ -241,7 +241,7 @@ class TestSending:
 
     def test_the_key_does_not_show_itself(self) -> None:
         assert repr(Secret("nvt_live_eu_x")) == "<API key>"
-        assert "nvt_" not in repr(Send("GET", "https://api.test", {}, Secret("nvt_live_eu_x"), None, 1, False))
+        assert "nvt_" not in repr(Send("GET", "https://api.test", {}, Secret("nvt_live_eu_x"), None, 1, False, print))
 
     def test_what_is_outdated_is_said_once_for_each_kind_of_call(self, caplog: pytest.LogCaptureFixture) -> None:
         warned.clear()

@@ -18,11 +18,10 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-
-import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -92,7 +91,7 @@ def list_of_parts(
         *((own["SPDXID"], "GENERATES", one["SPDXID"]) for one in listed),
         *((own["SPDXID"], "DEPENDS_ON", one["SPDXID"]) for one in needs),
     ]
-    created = datetime.fromtimestamp(release["commit_time"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    created = datetime.fromtimestamp(release["commit_time"], UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",

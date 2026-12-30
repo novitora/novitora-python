@@ -6,9 +6,7 @@ Only the last one runs."""
 
 from __future__ import annotations
 
-from typing import Optional
-
-from typing_extensions import assert_type
+from typing import Optional, assert_type
 
 from novitora import AsyncNovitora, FileInput, Novitora, types
 

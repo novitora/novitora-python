@@ -6,17 +6,11 @@
 
 from __future__ import annotations
 
-import sys
-from typing import TYPE_CHECKING, Optional, Sequence, Union
+from typing import TYPE_CHECKING, Optional, Sequence, Union, Unpack
 
 from ._pages import AsyncPages, Pages
 from ._runners import quiet
 from ._steps import Call, RequestOptions, segment
-
-if sys.version_info >= (3, 11):
-    from typing import Unpack
-else:
-    from typing_extensions import Unpack
 
 if TYPE_CHECKING:
     from . import types as t

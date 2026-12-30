@@ -7,13 +7,11 @@ import hashlib
 import importlib.util
 import io
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-pytestmark = pytest.mark.skipif(sys.version_info < (3, 11), reason="a release is made with a newer Python")
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "release" / "parts.py"
 RELEASE: dict[str, Any] = {
     "package": "novitora",

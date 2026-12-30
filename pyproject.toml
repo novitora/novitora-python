@@ -6,15 +6,12 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Uptraff Ltd", email = "api@novitora.com" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   # Each from the version that closed a hole in checking whom we speak to.
   "anyio>=4.14.2,<5",
   "certifi>=2026.10.18",
-  # Security fixes of December 2026, which need Python 3.11. On 3.10 version 2.14.0 is the last one.
-  "httpx2>=2.18.2,<3; python_version >= '3.11'",
-  "httpx2>=2.12,<3; python_version < '3.11'",
-  "typing-extensions>=4.7; python_version < '3.11'",
+  "httpx2>=2.18.2,<3",
 ]
 keywords = ["novitora", "file conversion", "convert", "pdf", "api", "sdk"]
 classifiers = [
@@ -23,7 +20,6 @@ classifiers = [
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -82,7 +78,7 @@ markers = ["live: calls the production API; needs NOVITORA_API_KEY, a test key i
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
@@ -101,7 +97,7 @@ include = ["src", "tests"]
 extraPaths = ["tests"]
 venvPath = "."
 venv = ".venv"
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 typeCheckingMode = "strict"
 reportPrivateUsage = false
 reportMissingTypeStubs = false

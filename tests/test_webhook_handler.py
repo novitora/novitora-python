@@ -29,7 +29,14 @@ import pytest
 import uvicorn
 from werkzeug.serving import make_server
 
-from novitora import NovitoraError, WebhookAnswer, _webhook_handler, handle_webhook, handle_webhook_async
+from novitora import (
+    NovitoraError,
+    WebhookAnswer,
+    _webhook_handler,
+    handle_webhook,
+    handle_webhook_async,
+    verify_webhook,
+)
 
 SECRET, OLD, WRONG = (
     f"whsec_{base64.b64encode(text.encode()).decode()}" for text in ("a secret of one webhook", "the old one", "wrong")
@@ -219,6 +226,11 @@ def test_a_body_that_was_read_before(framework: str, advice: str, caplog: pytest
         assert handle_webhook(left, headers, {}).status == 500
         assert len(caplog.messages) == 1
         assert advice in caplog.messages[0]
+    # In pieces, nobody can tell whether there was a body: it is no mistake of this server for sure.
+    pieces = {**given, "transfer-encoding": "chunked"}
+    caplog.clear()
+    assert handle_webhook(b"", headers_of(framework, pieces), {}).status == 400
+    assert "read it before" in caplog.text
     # Nobody read anything here: whoever sent it had nothing to say.
     for false in ({}, {**given, "content-length": "0"}, {**given, "content-length": "00"}):
         assert handle_webhook(b"", headers_of(framework, false), {}).status == 400
@@ -497,6 +509,35 @@ async def test_a_stop_shows_no_secret_either() -> None:
         await handle_webhook_async(*signed(event()), {"job.succeeded": stopped}, secret=SECRET)
     for error in (first.value, second.value):
         assert SECRET not in variables_of(error)
+
+
+def test_an_old_secret_that_is_missing_does_no_harm(handle: Callable[..., WebhookAnswer]) -> None:
+    given = [SECRET, None]  # as os.environ.get() gives it when the change is over
+    assert handle(*signed(event()), {}, secret=given).status == 200
+    assert handle(*signed(event()), {}, secret=[None, None]).status == 500
+
+
+@pytest.mark.parametrize("wrong", ["secret", "headers", "body"])
+def test_a_wrong_type_is_a_line_in_the_log_and_shows_no_secret(
+    wrong: str, handle: Callable[..., WebhookAnswer], caplog: pytest.LogCaptureFixture
+) -> None:
+    body, headers = signed(event())
+    given: Dict[str, Any] = {"secret": SECRET, "headers": headers, "body": body}
+    given[wrong] = SECRET.encode() if wrong == "secret" else None
+    assert handle(**given, handlers={}).status == 500
+    assert len(caplog.messages) == 1
+    assert SECRET not in caplog.text
+    if wrong != "body":
+        with pytest.raises(Exception) as found:
+            verify_webhook(**given)
+        assert SECRET not in variables_of(found.value)
+
+
+def test_what_is_refused_shows_no_link() -> None:
+    body, headers = signed(event(reference="https://novitora.com/r/secret-link"), age=600)
+    with pytest.raises(NovitoraError) as found:
+        verify_webhook(body, headers, secret=SECRET)
+    assert "secret-link" not in variables_of(found.value)
 
 
 def test_the_memory_holds_no_secret() -> None:

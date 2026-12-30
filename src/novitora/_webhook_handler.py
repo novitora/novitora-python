@@ -142,7 +142,7 @@ def handle_webhook(
     headers: Mapping[str, str],
     handlers: Handlers,
     *,
-    secret: Union[str, Sequence[str], None] = None,
+    secret: Union[str, Sequence[Optional[str]], None] = None,
     public_keys: Union[str, Sequence[str], None] = None,
     endpoint_id: Optional[str] = None,
     tolerance: float = 300,
@@ -192,7 +192,7 @@ async def handle_webhook_async(
     headers: Mapping[str, str],
     handlers: Handlers,
     *,
-    secret: Union[str, Sequence[str], None] = None,
+    secret: Union[str, Sequence[Optional[str]], None] = None,
     public_keys: Union[str, Sequence[str], None] = None,
     endpoint_id: Optional[str] = None,
     tolerance: float = 300,
@@ -233,7 +233,7 @@ def handling(
     body: Body,
     headers: Mapping[str, str],
     handlers: Handlers,
-    secret: Union[str, Sequence[str], None],
+    secret: Union[str, Sequence[Optional[str]], None],
     public_keys: Union[str, Sequence[str], None],
     endpoint_id: Optional[str],
     tolerance: float,
@@ -269,7 +269,10 @@ def handling(
     except NovitoraError as error:
         # What is wrong with this server is only in its log.
         log.error("Novitora webhook: %s", error)
-        return WebhookAnswer("This address is not set up right. The log of its server says why.", 500)
+        return WebhookAnswer(NOT_SET_UP, 500)
+    except Exception as error:  # a wrong type, such as no headers at all
+        log.error("Novitora webhook: %s: %s", type(error).__name__, error)
+        return WebhookAnswer(NOT_SET_UP, 500)
 
     kind = str(event.get("type"))
     function = handlers.get(kind)
@@ -280,8 +283,8 @@ def handling(
     # the secret, and the function for whoever gives the secrets of all addresses to each.
     # It stands there as a hash: many programs log the variables of an error, and nothing here may show them a secret.
     address = hashlib.sha256("\n".join(secrets or ()).encode()).digest()
-    key: Any = id if store is not None else (id, address, endpoint_id, name_of(function))
     del secret, secrets, headers, body
+    key: Any = id if store is not None else (id, address, endpoint_id, name_of(function))
 
     began = time.monotonic()
     try:
@@ -328,6 +331,7 @@ def handling(
     return WebhookAnswer("ok", 200)
 
 
+NOT_SET_UP = "This address is not set up right. The log of its server says why."
 ONLY_ASYNC = "A function with `async` needs `await handle_webhook_async(…)`."
 Said = Generator[Callable[[], object], Any, None]
 
@@ -404,18 +408,25 @@ def check(handlers: Handlers, is_async: bool) -> None:
             log.warning("Novitora webhook: this version knows no event %r. Is it a slip?", kind)
 
 
-def secrets_of(secret: Union[str, Sequence[str], None]) -> Optional[List[str]]:
+def secrets_of(secret: Union[str, Sequence[Optional[str]], None]) -> Optional[List[str]]:
     if secret is None:
         return None
-    given = [secret] if isinstance(secret, str) else secret
-    return [part for one in given for part in re.split(r"[\s,]+", one) if part]
+    given = [secret] if isinstance(secret, (str, bytes)) else secret
+    # One that is missing is None, as os.environ.get() gives it when a change is over.
+    return [part for one in given if one for part in re.split(r"[\s,]+", one) if part]
 
 
 def as_it_arrived(body: Body, headers: Mapping[str, str]) -> Body:
     """The body, or one sentence that says what took it away, for the framework whose headers these are."""
-    is_raw = isinstance(cast(object, body), (str, bytes, bytearray, memoryview))
-    if is_raw and (len(body) > 0 or not says_there_was_one(headers)):
-        return body
+    if isinstance(cast(object, body), (str, bytes, bytearray, memoryview)):
+        named = {name.lower(): value for name, value in headers.items()}
+        # Without the length, an empty call of a stranger would look like a mistake of this server.
+        if len(body) > 0 or "webhook-signature" not in named:
+            return body
+        if not named.get("content-length", "").strip("0 "):
+            if named.get("transfer-encoding"):
+                raise WebhookVerificationError("The call has no body, or something read it before.")
+            return body
     module = type(headers).__module__
     if module.startswith("werkzeug"):
         advice = "In Flask, give request.get_data(), before anything looks at request.json or request.form."
@@ -426,10 +437,3 @@ def as_it_arrived(body: Body, headers: Mapping[str, str]) -> Body:
     else:
         advice = "Give the body as text or bytes, before anything parses it as JSON."
     raise NovitoraError(f"This is not the body as it arrived, so its signature cannot be checked. {advice}")
-
-
-def says_there_was_one(headers: Mapping[str, str]) -> bool:
-    """Whether a body was sent. Without this, an empty call of a stranger would look like a mistake of this server."""
-    named = {name.lower(): value for name, value in headers.items()}
-    length = named.get("content-length", "").strip("0 ")
-    return "webhook-signature" in named and bool(length or named.get("transfer-encoding"))

@@ -1,0 +1,19 @@
+{
+  "repository": "novitora-python",
+  "package": "novitora",
+  "version": "1.9.0rc1",
+  "commit": "0bed52a1f18df8b2ce9d9b668cb5f000fe6b7462",
+  "files": {
+    "novitora-1.9.0rc1-py3-none-any.whl": "sha256:aa0fce731ee4ae3d9e2ac0129240dd6a66661e1fa5524e2a0a1a3ea699e4cb8b",
+    "novitora-1.9.0rc1.tar.gz": "sha256:22bc67e020413d4219d3ee4d2bc2715e022a11390ada2cc6dae10b2580bd20ff"
+  },
+  "pull_requests": {
+    "34": "a version waits until we have built it once more outside GitHub"
+  },
+  "new_packages": [],
+  "changed_workflows": [
+    ".github/workflows/release.yml"
+  ],
+  "signed_at": "2026-12-30T10:01:16Z",
+  "key": "novitora-2026-1"
+}

@@ -4,7 +4,7 @@
 
 ## Documentation and Key Files
 
-- [README.md](README.md): installation, sync and async usage, webhooks, error handling, retries, and configuration
+- [README.md](README.md): installation, sync and async usage, files of any size, webhooks, error handling, retries, and configuration
 - [AGENTS.md](AGENTS.md): repository rules, commands, code layout, and AI coding assistant guidance
 - [LICENSE](LICENSE): MIT License covering the client software and associated documentation files in this repository
 - [NOTICE](NOTICE): legal ownership notice and MIT vs. hosted-service scope boundary

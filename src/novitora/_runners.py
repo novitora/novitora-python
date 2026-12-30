@@ -8,6 +8,7 @@ Nothing else knows which library sends the requests, and none of its types is pu
 
 from __future__ import annotations
 
+import contextvars
 import errno
 import functools
 import inspect
@@ -24,6 +25,7 @@ from typing import (
     Any,
     AsyncIterator,
     Callable,
+    Deque,
     Dict,
     Generator,
     Iterator,
@@ -35,6 +37,7 @@ from typing import (
     Type,
     TypeVar,
     Union,
+    cast,
 )
 
 import anyio
@@ -45,6 +48,7 @@ import httpx2
 
 from ._errors import APIConnectionError, NovitoraError, about_file
 from ._files import Body
+from ._last_calls import time_over
 from ._steps import (
     LARGEST_ANSWER,
     Answer,
@@ -55,12 +59,17 @@ from ._steps import (
     Flow,
     Gated,
     Late,
+    Locked,
     NextChunk,
+    Read,
     RequestOptions,
     Send,
     Settings,
     Sleep,
     Step,
+    TimeOver,
+    Total,
+    Within,
     Work,
     send_json,
 )
@@ -121,11 +130,14 @@ class Clock(Dict[str, float]):
         self.is_opened = False
 
     def get(self, key: str, default: Any = None) -> float:
-        return SILENCE if self.is_opened else max(0.001, self.end - time.monotonic())
+        if self.is_opened:
+            return SILENCE
+        self.check()  # nothing is sent any more when it is over
+        return max(0.001, self.end - time.monotonic())
 
     def check(self) -> None:
         # What comes or goes in many small pieces never waits long for one of them.
-        if not self.is_opened and time.monotonic() > self.end:
+        if not self.is_opened and time.monotonic() >= self.end:
             raise Late("it took too long")
 
     def opened(self) -> None:
@@ -331,22 +343,70 @@ class Gate:
 
     def __init__(self) -> None:
         self.changed = threading.Condition()
-        self.came = 0
-        self.left = 0
+        self.inside = 0
+        self.waiting: Deque[object] = deque()
 
     @contextmanager
-    def place(self) -> Generator[None, None, None]:
+    def place(self, total: Optional[Total] = None) -> Generator[None, None, None]:
+        ticket = object()
         with self.changed:
-            number = self.came
-            self.came += 1
+            self.waiting.append(ticket)
+            try:
+                is_next = self.changed.wait_for(
+                    lambda: self.inside < AT_ONCE and self.waiting[0] is ticket, total.left() if total else None
+                )
+                if not is_next:
+                    raise TimeOver()
+                self.inside += 1
+            finally:
+                # Also of one that waited in vain: it had no place, so it gives none back.
+                self.waiting.remove(ticket)
+                self.changed.notify_all()
         try:
-            with self.changed:
-                self.changed.wait_for(lambda: number < self.left + AT_ONCE)
             yield
         finally:
             with self.changed:
-                self.left += 1
+                self.inside -= 1
                 self.changed.notify_all()
+
+
+def in_time(total: Optional[Total], function: Callable[[], T]) -> T:
+    """Calls what cannot be stopped from outside, such as a read or the search for a name, and does not wait for it any
+    longer than there is time. Then it goes on in its thread until it ends by itself."""
+    if total is None:
+        return function()
+    if not total.left():
+        raise TimeOver()
+    found: List[T] = []
+    problems: List[BaseException] = []
+
+    def work() -> None:
+        try:
+            found.append(function())
+        except BaseException as problem:
+            problems.append(problem)
+
+    context = contextvars.copy_context()
+    thread = threading.Thread(target=context.run, args=(work,), name="novitora", daemon=True)
+    thread.start()
+    while thread.is_alive() and (left := total.left()):
+        thread.join(min(left, 0.5))  # Windows hears Ctrl-C only between two waits
+    if problems:
+        # A limit of this request that is over in the same moment is that of the call.
+        if isinstance(problems[0], Late) and not total.left():
+            raise TimeOver()
+        raise problems[0]
+    if not found:
+        raise TimeOver()
+    return found[0]
+
+
+def needs_async(value: object) -> None:
+    """Refuses what only an event loop can wait for."""
+    if inspect.isawaitable(value):
+        if inspect.iscoroutine(value):
+            value.close()
+        raise NovitoraError("An `async` stream needs AsyncNovitora.")
 
 
 class Home(NamedTuple):
@@ -390,7 +450,7 @@ class Runner:
         del call, options  # see `without_our_way`
         return self.run(flow)
 
-    def run(self, flow: Flow[T]) -> T:
+    def run(self, flow: Flow[T], total: Optional[Total] = None) -> T:
         value: Any = None
         error: Optional[Exception] = None
         try:
@@ -403,36 +463,65 @@ class Runner:
                     raise without_our_way(problem)  # noqa: B904
                 value, error = None, None
                 try:
-                    value = self.do(step)
+                    value = self.do(step, total)
                 except Exception as problem:
                     error = problem
         finally:
             flow.close()
 
-    def do(self, step: Step) -> Any:
+    def do(self, step: Step, total: Optional[Total]) -> Any:
+        if isinstance(step, Close):
+            return step.response.close()
+        if isinstance(step, Within):
+            try:
+                return self.run(step.flow, step.total)
+            except TimeOver as over:
+                raise step.total.error(over) from None
+        if total and not total.left():
+            raise TimeOver()
         if isinstance(step, Send):
-            return self.send(step)
+            # What is on its way when the time is over must not go on by itself: it could start a job.
+            return in_time(total, lambda: self.send(step, min(step.timeout, total.left()) if total else step.timeout))
         if isinstance(step, Sleep):
-            return time.sleep(step.seconds)
+            time.sleep(min(step.seconds, total.left()) if total else step.seconds)
+            if total and not total.left():
+                raise TimeOver()
+            return None
         if isinstance(step, Ask):
-            value = step.function()
+            value = in_time(total, step.function)
             if inspect.isawaitable(value):
                 raise NovitoraError("An `async` function for the key needs AsyncNovitora.")
             return value
         if isinstance(step, Work):
-            return step.function()
+            return in_time(total, step.function)
+        if isinstance(step, Read):
+            if step.is_async:
+                raise NovitoraError("An `async` stream needs AsyncNovitora.")
+            value = in_time(total, step.function)
+            needs_async(value)
+            return value
         if isinstance(step, NextChunk):
-            with plainly():
-                return next(step.chunks, None)
-        if isinstance(step, Close):
-            return step.response.close()
+            return in_time(total, lambda: self.next_chunk(step))
         if isinstance(step, Gated):
-            with self.open().gate.place():
-                return self.run(step.flow)
-        return self.all(step.flows)
+            with self.open().gate.place(total):
+                return self.run(step.flow, total)
+        if isinstance(step, Locked):
+            with step.holder.guard:
+                step.holder.lock = step.holder.lock or threading.Lock()
+            if not step.holder.lock.acquire(timeout=total.left() if total else -1):
+                raise TimeOver()
+            try:
+                return self.run(step.flow, total)
+            finally:
+                step.holder.lock.release()
+        return self.all(step.flows, total)
 
-    def send(self, step: Send) -> Answer:
-        clock = Clock(step.timeout)
+    def next_chunk(self, step: NextChunk) -> Optional[bytes]:
+        with plainly():
+            return cast(Optional[bytes], next(step.chunks, None))
+
+    def send(self, step: Send, seconds: float) -> Answer:
+        clock = Clock(seconds)
         http = self.open().http
         with plainly():
             response = http.send(request_of(http, step, clock), stream=True, follow_redirects=False)
@@ -455,7 +544,7 @@ class Runner:
                 response.close()
         return Answer(response.status_code, headers, b"".join(chunks))
 
-    def all(self, flows: Sequence[Flow[None]]) -> None:
+    def all(self, flows: Sequence[Flow[None]], total: Optional[Total]) -> None:
         waiting = deque(flows)
         problems: List[BaseException] = []
 
@@ -466,14 +555,16 @@ class Runner:
                 except IndexError:
                     return
                 try:
-                    self.run(flow)
+                    self.run(flow, total)
                 except BaseException as problem:
                     problems.append(problem)
                     waiting.clear()
 
         # Not a pool of Python's own: a program that was stopped would wait at its end for every upload.
         threads = [
-            threading.Thread(target=work, name="novitora", daemon=True) for _ in range(min(len(waiting), AT_ONCE))
+            # With what the caller's thread knows, for a stream that asks for the request it belongs to.
+            threading.Thread(target=contextvars.copy_context().run, args=(work,), name="novitora", daemon=True)
+            for _ in range(min(len(waiting), AT_ONCE))
         ]
         try:
             for thread in threads:
@@ -525,7 +616,7 @@ class AsyncRunner:
         del call, options
         return await self.run(flow)
 
-    async def run(self, flow: Flow[T]) -> T:
+    async def run(self, flow: Flow[T], total: Optional[Total] = None) -> T:
         value: Any = None
         error: Optional[Exception] = None
         try:
@@ -538,13 +629,27 @@ class AsyncRunner:
                     raise without_our_way(problem)  # noqa: B904
                 value, error = None, None
                 try:
-                    value = await self.do(step)
+                    if total is None or isinstance(step, (Close, Within)):
+                        value = await self.do(step)
+                    else:
+                        with anyio.move_on_after(total.left()) as scope:
+                            value = await self.do(step)
+                        if scope.cancelled_caught:
+                            raise TimeOver()
                 except Exception as problem:
                     error = problem
         finally:
             flow.close()
 
     async def do(self, step: Step) -> Any:
+        if isinstance(step, Within):
+            before = time_over.set(step.total.end)
+            try:
+                return await self.run(step.flow, step.total)
+            except TimeOver as over:
+                raise step.total.error(over) from None
+            finally:
+                time_over.reset(before)
         if isinstance(step, Send):
             return await self.send(step)
         if isinstance(step, Sleep):
@@ -553,7 +658,15 @@ class AsyncRunner:
             value = step.function()
             return await value if inspect.isawaitable(value) else value
         if isinstance(step, Work):
-            return await anyio.to_thread.run_sync(step.function)
+            # Whoever stops the call does not wait for the disk or for a stream that stands still.
+            return await anyio.to_thread.run_sync(step.function, abandon_on_cancel=True)
+        if isinstance(step, Read):
+            value = step.function() if step.is_async else await self.do(Work(step.function))
+            return await value if inspect.isawaitable(value) else value
+        if isinstance(step, Locked):
+            step.holder.lock = step.holder.lock or anyio.Lock()
+            async with step.holder.lock:
+                return await self.run(step.flow)
         if isinstance(step, NextChunk):
             with plainly():
                 return await anext(step.chunks, None)

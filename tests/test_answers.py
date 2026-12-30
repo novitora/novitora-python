@@ -26,6 +26,7 @@ from novitora import (
     Novitora,
     NovitoraError,
     from_path,
+    from_stream,
     save,
     verify_webhook,
 )
@@ -249,7 +250,7 @@ def test_a_part_of_a_file_goes_to_no_other_kind_of_address(serve: Serve, do: Do,
     big = tmp_path / "big.mov"
     with open(big, "wb") as empty:
         empty.truncate(21 * MB)
-    part = {"offset": 0, "size": 5, "received": False, "url": ""}
+    part = {"number": 1, "offset": 0, "size": 21 * MB, "received": False, "url": ""}
 
     def answer(seen: Any, reply: Any, _: int) -> None:
         reply.json(200, {"id": "..", "upload": {"headers": {}, "parts": [part]}} if seen.method == "POST" else {})
@@ -257,10 +258,14 @@ def test_a_part_of_a_file_goes_to_no_other_kind_of_address(serve: Serve, do: Do,
     server = serve(answer)
     with pytest.raises(NovitoraError, match="cannot be used"):
         do(server, lambda client: client.files.upload(from_path(big)))
+    with open(big, "rb") as film, pytest.raises(NovitoraError, match="cannot be used"):
+        do(server, lambda client: client.files.upload(from_stream(film, name="big.mov", size=21 * MB)))
     part["url"] = f"{server.url}/part"
     with pytest.raises(NovitoraError, match="not an id"):
         do(server, lambda client: client.files.upload(from_path(big)))
-    assert [one.method for one in server.seen] == ["POST", "POST", "PUT"]
+    with open(big, "rb") as film, pytest.raises(NovitoraError, match="not an id"):
+        do(server, lambda client: client.files.upload(from_stream(film, name="big.mov", size=21 * MB)))
+    assert [one.method for one in server.seen] == ["POST", "POST", "POST", "PUT", "POST", "PUT"]
 
 
 def test_a_results_name_is_a_plain_one_on_every_system(serve: Serve) -> None:

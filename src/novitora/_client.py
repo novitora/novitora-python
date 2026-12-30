@@ -11,9 +11,11 @@ from typing import (
     TYPE_CHECKING,
     Any,
     Callable,
+    List,
     Literal,
     Mapping,
     Optional,
+    Sequence,
     Tuple,
     TypeVar,
     Union,
@@ -28,10 +30,11 @@ from ._errors import (
     APIError,
     APITimeoutError,
     JobFailedError,
+    JobWarningError,
     NovitoraError,
     retry_after_seconds,
 )
-from ._files import LocalFile, Opened, is_file, open_file, prepare_batch, prepare_input, send_file
+from ._files import LocalFile, Opened, is_file, open_file, prepare_batch, prepare_input, send_file, send_stream
 from ._resources import (
     Account,
     AsyncAccount,
@@ -76,7 +79,10 @@ from ._steps import (
     segment,
     send,
     send_json,
+    within,
 )
+from ._streams import StreamFile
+from ._then_delete import remember
 
 if TYPE_CHECKING:
     from . import types as t
@@ -93,6 +99,7 @@ if TYPE_CHECKING:
 
 D = TypeVar("D")
 Update = Optional[Callable[[Any], object]]
+Warnings = Union[bool, Sequence[str]]
 
 HOLD = 25
 """Seconds the API holds an answer. Many proxies hang up after 30."""
@@ -123,40 +130,78 @@ def run_flow(
     input: Mapping[str, Any],
     max_wait: Optional[float],
     on_update: Update,
+    fail_on_warnings: Warnings,
     options: RequestOptions,
 ) -> Flow[Any]:
     until = deadline(max_wait)
-    job = yield from start_flow(settings, tool, input, options, until)
-    if on_update:
-        on_update(job)
-    return (yield from wait_job_flow(settings, job, until, on_update, options))
+    check_warnings(fail_on_warnings)
+    given = checked(options)
+    key = given.get("idempotency_key") or new_repeat_key()
+
+    def work(own: RequestOptions, end: float) -> Flow[Any]:
+        job = yield from start_flow(settings, tool, input, {**own, "idempotency_key": key}, until, end)
+        if on_update:
+            on_update(job)
+        return (yield from wait_job_flow(settings, job, until, on_update, fail_on_warnings, own, end))
+
+    return (yield from within(given, lambda own, end: keyed(key, work(own, end))))
+
+
+def check_warnings(chosen: object) -> None:
+    """Refuses what cannot be meant, before anything is sent."""
+    if isinstance(chosen, bool):
+        return
+    if not isinstance(chosen, (list, tuple, set, frozenset)):
+        raise NovitoraError('fail_on_warnings is True, or a list of codes such as ["font_replaced"].')
 
 
 def start_flow(
-    settings: Settings, tool: str, input: Mapping[str, Any], options: RequestOptions, until: float
+    settings: Settings,
+    tool: str,
+    input: Mapping[str, Any],
+    options: RequestOptions,
+    until: float,
+    end: float = math.inf,
 ) -> Flow[t.Job]:
-    """The answer may wait for the end of the job, as long as there is time."""
+    """The answer may wait for the end of the job, as long as there is time until then and until ``end``."""
     given = checked(options)
     if not isinstance(cast(object, input), Mapping):
         raise NovitoraError("The second value is a dict with the tool's fields.")
     path = f"/v1/tools/{segment(tool)}"
     key = given.get("idempotency_key") or new_repeat_key()
 
-    def work() -> Flow[t.Job]:
-        content = yield from prepare_input(settings, input, key, given)
-        hold = int(max(0, min(HOLD, until - monotonic())))  # of what the uploads have left over
+    def work(own: RequestOptions, own_end: float) -> Flow[t.Job]:
+        content, sent = yield from prepare_input(settings, input, key, own)
+        # Of what the uploads have left over. A second less than all of it, so that the job is known before the end.
+        hold = int(max(0, min(HOLD, until - monotonic(), min(end, own_end) - 1 - monotonic())))
         call = Call("POST", path, query={"wait": hold} if hold else {}, hold=hold, takes_key=True, **content)
-        return (yield from send_json(settings, call, {**given, "idempotency_key": key}))
+        job = yield from send_json(settings, call, {**own, "idempotency_key": key})
+        remember(job.get("id"), sent)
+        return job
 
-    return (yield from keyed(key, work()))
+    return (yield from within(given, lambda own, own_end: keyed(key, work(own, own_end))))
 
 
 def wait_job_flow(
-    settings: Settings, job: Union[Mapping[str, Any], str], until: float, on_update: Update, options: RequestOptions
+    settings: Settings,
+    job: Union[Mapping[str, Any], str],
+    until: float,
+    on_update: Update,
+    fail_on_warnings: Warnings,
+    options: RequestOptions,
+    end: float = math.inf,
 ) -> Flow[Any]:
-    known = yield from wait_flow(settings, "job", job, until, on_update, options)
-    if has_ended(known) and known.get("status") != "succeeded":
+    check_warnings(fail_on_warnings)
+    known = yield from wait_flow(settings, "job", job, until, on_update, options, end)
+    if not has_ended(known):
+        return known
+    if known.get("status") != "succeeded":
         raise JobFailedError(known)
+    warnings: List[t.JobWarning] = (known.get("warnings") or []) if fail_on_warnings else []
+    if not isinstance(fail_on_warnings, bool):
+        warnings = [one for one in warnings if one.get("code") in fail_on_warnings]
+    if warnings:
+        raise JobWarningError(known, warnings)
     return known
 
 
@@ -169,10 +214,16 @@ def run_batch_flow(
     options: RequestOptions,
 ) -> Flow[Any]:
     until = deadline(max_wait)
-    batch = yield from start_batch_flow(settings, tool, input, options)
-    if on_update:
-        on_update(batch)
-    return (yield from wait_flow(settings, "batch", batch, until, on_update, options))
+    given = checked(options)
+    key = given.get("idempotency_key") or new_repeat_key()
+
+    def work(own: RequestOptions, end: float) -> Flow[Any]:
+        batch = yield from start_batch_flow(settings, tool, input, {**own, "idempotency_key": key})
+        if on_update:
+            on_update(batch)
+        return (yield from wait_flow(settings, "batch", batch, until, on_update, own, end))
+
+    return (yield from within(given, lambda own, end: keyed(key, work(own, end))))
 
 
 def start_batch_flow(settings: Settings, tool: str, input: Mapping[str, Any], options: RequestOptions) -> Flow[t.Batch]:
@@ -182,12 +233,14 @@ def start_batch_flow(settings: Settings, tool: str, input: Mapping[str, Any], op
     path = f"/v1/batches/{segment(tool)}"
     key = given.get("idempotency_key") or new_repeat_key()
 
-    def work() -> Flow[t.Batch]:
-        fields = yield from prepare_batch(settings, input, key, given)
+    def work(own: RequestOptions) -> Flow[t.Batch]:
+        fields, sent = yield from prepare_batch(settings, input, key, own)
         call = Call("POST", path, json=fields, takes_key=True, patient=lambda: True)
-        return (yield from send_json(settings, call, {**given, "idempotency_key": key}))
+        batch = yield from send_json(settings, call, {**own, "idempotency_key": key})
+        remember(batch.get("id"), sent)
+        return batch
 
-    return (yield from keyed(key, work()))
+    return (yield from within(given, lambda own, _: keyed(key, work(own))))
 
 
 def wait_flow(
@@ -197,9 +250,16 @@ def wait_flow(
     until: float,
     on_update: Update,
     options: RequestOptions,
+    end: float = math.inf,
 ) -> Flow[Any]:
     """Waits until it has ended, or until the caller's time is over, and gives it as it is then."""
-    asking = ask_until(settings, kind, thing, until, on_update, options)
+    if options.get("max_total") is not None:
+
+        def again(own: RequestOptions, end: float) -> Flow[Any]:
+            return wait_flow(settings, kind, thing, until, on_update, own, end)
+
+        return (yield from within(options, again))
+    asking = ask_until(settings, kind, thing, until, on_update, options, end)
     if isinstance(thing, Mapping) and "status" in thing and (has_ended(thing) or until <= monotonic()):
         return (yield from asking)  # nothing to ask, so this is no call
     return (yield from settings.calls.follow("wait", asking))
@@ -212,6 +272,7 @@ def ask_until(
     until: float,
     on_update: Update,
     options: RequestOptions,
+    end: float,
 ) -> Flow[Any]:
     if not isinstance(cast(object, thing), str) and not (isinstance(cast(object, thing), Mapping) and "id" in thing):
         raise NovitoraError(f"wait() takes a {kind}, or its id.")
@@ -229,7 +290,7 @@ def ask_until(
             if known is not None and left <= 0:
                 return known
             # A second less than what is left, so that the answer is here before the time is over.
-            hold = max(0, int(min(HOLD, left - 1))) if holds else 0
+            hold = max(0, int(min(HOLD, left - 1, end - asked - 1))) if holds else 0
             limit = min(hold + GRACE, left)
             query = {"wait": hold} if hold else {}
             call = Call("GET", path, query=query, attempt=failed + 1, is_step=True)
@@ -286,20 +347,27 @@ def upload_flow(settings: Settings, file: LocalFile, options: RequestOptions) ->
     if not is_file(file):
         raise NovitoraError('files.upload() takes a file: from_path("…"), bytes, or a file that was opened with "rb".')
     key = given.get("idempotency_key") or new_repeat_key()
-    opened: Opened = yield Work(lambda: open_file(file, "file"))
-    return (yield from keyed(key, send_file(settings, opened, key, given)))
+
+    def work(own: RequestOptions) -> Flow[Any]:
+        if isinstance(file, StreamFile):
+            file.claim(object())
+            return (yield from send_stream(settings, file, key, own))
+        opened: Opened = yield Work(lambda: open_file(file, "file"))
+        return (yield from send_file(settings, opened, key, own))
+
+    return (yield from within(given, lambda own, _: keyed(key, work(own))))
 
 
 def add_font_flow(settings: Settings, input: Mapping[str, Any], options: RequestOptions) -> Flow[t.Font]:
     given = checked(options)
     key = given.get("idempotency_key") or new_repeat_key()
 
-    def work() -> Flow[t.Font]:
-        content = yield from prepare_input(settings, input, key, given)
+    def work(own: RequestOptions) -> Flow[t.Font]:
+        content, _ = yield from prepare_input(settings, input, key, own)
         call = Call("POST", "/v1/fonts", takes_key=True, **content)
-        return (yield from send_json(settings, call, {**given, "idempotency_key": key}))
+        return (yield from send_json(settings, call, {**own, "idempotency_key": key}))
 
-    return (yield from keyed(key, work()))
+    return (yield from within(given, lambda own, _: keyed(key, work(own))))
 
 
 def any_call(method: str, path: str, query: Optional[Mapping[str, Any]], json: Any, options: RequestOptions) -> Call:
@@ -514,15 +582,19 @@ class Novitora:
         start: Start
     else:
 
-        def run(self, tool, input, *, max_wait=None, on_update=None, **options):
+        def run(self, tool, input, *, max_wait=None, on_update=None, fail_on_warnings=False, **options):
             """Runs a tool and waits for its result, however long that takes. Files are sent for you, and a repeat
             after a lost connection never makes a second job.
 
             Raises ``JobFailedError`` when the job failed or was canceled, with the job on the error. With ``max_wait``
-            (seconds) you get the unfinished job when that time is over, so look at its ``status``. ``on_update`` is
-            called with the job each time it was read.
+            (seconds) you get the unfinished job when that time is over, so look at its ``status``. ``max_total``
+            (seconds) limits all of the call, and raises. ``on_update`` is called with the job each time it was read.
+
+            ``fail_on_warnings`` makes a warning an error: ``True`` for every one, or a list of codes, such as
+            ``["signature_broken", "font_replaced"]``. You get a ``JobWarningError`` with the job on it. The job is done
+            and paid, and its result can still be fetched.
             """
-            flow = run_flow(self._settings, tool, input, max_wait, on_update, options)
+            flow = run_flow(self._settings, tool, input, max_wait, on_update, fail_on_warnings, options)
             del input, options
             return self._client.run(flow)
 
@@ -540,6 +612,7 @@ class Novitora:
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Warnings = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job: ...
     @overload
@@ -549,11 +622,22 @@ class Novitora:
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Warnings = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[D]: ...
-    def wait(self, job: Any, *, max_wait: Any = None, on_update: Any = None, **options: Unpack[RequestOptions]) -> Any:
+    def wait(
+        self,
+        job: Any,
+        *,
+        max_wait: Any = None,
+        on_update: Any = None,
+        fail_on_warnings: Any = False,
+        **options: Unpack[RequestOptions],
+    ) -> Any:
         """Waits for a job, given as it is or by its id. The same rules as ``run()``."""
-        return self._client.run(wait_job_flow(self._settings, job, deadline(max_wait), on_update, options))
+        return self._client.run(
+            wait_job_flow(self._settings, job, deadline(max_wait), on_update, fail_on_warnings, options)
+        )
 
     def download(self, source: DownloadSource, **options: Unpack[RequestOptions]) -> Download:
         """Fetches a result: of a job (a ZIP when it made several files), of a batch (a ZIP) or one file.
@@ -649,15 +733,19 @@ class AsyncNovitora:
         start: AsyncStart
     else:
 
-        async def run(self, tool, input, *, max_wait=None, on_update=None, **options):
+        async def run(self, tool, input, *, max_wait=None, on_update=None, fail_on_warnings=False, **options):
             """Runs a tool and waits for its result, however long that takes. Files are sent for you, and a repeat
             after a lost connection never makes a second job.
 
             Raises ``JobFailedError`` when the job failed or was canceled, with the job on the error. With ``max_wait``
-            (seconds) you get the unfinished job when that time is over, so look at its ``status``. ``on_update`` is
-            called with the job each time it was read.
+            (seconds) you get the unfinished job when that time is over, so look at its ``status``. ``max_total``
+            (seconds) limits all of the call, and raises. ``on_update`` is called with the job each time it was read.
+
+            ``fail_on_warnings`` makes a warning an error: ``True`` for every one, or a list of codes, such as
+            ``["signature_broken", "font_replaced"]``. You get a ``JobWarningError`` with the job on it. The job is done
+            and paid, and its result can still be fetched.
             """
-            flow = run_flow(self._settings, tool, input, max_wait, on_update, options)
+            flow = run_flow(self._settings, tool, input, max_wait, on_update, fail_on_warnings, options)
             del input, options
             return await self._client.run(flow)
 
@@ -675,6 +763,7 @@ class AsyncNovitora:
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Warnings = False,
         **options: Unpack[RequestOptions],
     ) -> t.Job: ...
     @overload
@@ -684,13 +773,22 @@ class AsyncNovitora:
         *,
         max_wait: Optional[float] = None,
         on_update: Optional[Callable[[t.Job], object]] = None,
+        fail_on_warnings: Warnings = False,
         **options: Unpack[RequestOptions],
     ) -> t.JobOf[D]: ...
     async def wait(
-        self, job: Any, *, max_wait: Any = None, on_update: Any = None, **options: Unpack[RequestOptions]
+        self,
+        job: Any,
+        *,
+        max_wait: Any = None,
+        on_update: Any = None,
+        fail_on_warnings: Any = False,
+        **options: Unpack[RequestOptions],
     ) -> Any:
         """Waits for a job, given as it is or by its id. The same rules as ``run()``."""
-        return await self._client.run(wait_job_flow(self._settings, job, deadline(max_wait), on_update, options))
+        return await self._client.run(
+            wait_job_flow(self._settings, job, deadline(max_wait), on_update, fail_on_warnings, options)
+        )
 
     async def download(self, source: DownloadSource, **options: Unpack[RequestOptions]) -> AsyncDownload:
         """Fetches a result: of a job (a ZIP when it made several files), of a batch (a ZIP) or one file.

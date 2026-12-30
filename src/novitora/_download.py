@@ -11,6 +11,7 @@ import secrets
 import struct
 from collections import deque
 from contextlib import suppress
+from contextvars import ContextVar
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -29,11 +30,12 @@ from typing import (
 )
 from urllib.parse import unquote
 
+import anyio
 import anyio.to_thread
 
 from ._clean import safe_name
 from ._errors import APIConnectionError, APIError, NovitoraError, about_file
-from ._last_calls import Ending
+from ._last_calls import Ending, time_over
 from ._steps import (
     TRIES,
     Answer,
@@ -45,11 +47,16 @@ from ._steps import (
     RequestOptions,
     Settings,
     Sleep,
+    TimeOver,
+    Total,
+    Within,
+    checked,
     pause_before,
     segment,
     send,
     send_json,
 )
+from ._then_delete import Thing, about, delete_saved
 
 if TYPE_CHECKING:
     from ._runners import AsyncRunner, Runner
@@ -67,13 +74,6 @@ def name_in(header: str) -> Optional[str]:
         return unquote(found[1].strip())
     found = re.search(r'filename\s*=\s*(?:"([^"]*)"|([^;"]+))', header, re.IGNORECASE)
     return (found[1] or found[2] or "").strip() if found else None
-
-
-def about(thing: Mapping[str, Any], error: NovitoraError) -> None:
-    """Names the job or the batch on an error, so whoever catches it goes on with that and does not pay for it again."""
-    kind = str(thing["id"]).partition("_")[0]
-    if kind in ("job", "batch") and getattr(error, kind) is None:
-        setattr(error, kind, thing)
 
 
 def place_of(settings: Settings, thing: Mapping[str, Any]) -> Tuple[Call, Optional[Mapping[str, Any]]]:
@@ -139,14 +139,17 @@ class Reading:
         call: Call,
         options: RequestOptions,
         file: Optional[Mapping[str, Any]],
-        thing: Mapping[str, Any],
+        thing: Thing,
+        total: Optional[Total],
         end: Ending,
     ) -> None:
-        self.thing = thing
         self.settings = settings
         self.call = call
         self.options = options
         self.file = file
+        self.thing = thing
+        self.total = total
+        """The clock of ``download()`` or of ``save()``, whichever is over first."""
         self.end = end
         """Hears how the whole download ended: with the last of its bytes, not with the first."""
         self.size: Optional[int] = file.get("size") if file else None
@@ -216,7 +219,10 @@ class Reading:
 
     def next(self) -> Flow[Optional[Bytes]]:
         try:
-            chunk = yield from self.next_chunk()
+            if self.total is None:
+                chunk = yield from self.next_chunk()
+            else:
+                chunk = yield Within(self.total, self.next_chunk())
         except BaseException as error:
             self.end(error)
             if isinstance(error, NovitoraError):
@@ -286,6 +292,10 @@ class Reading:
                 cause = error
 
 
+wanted: ContextVar[Optional[Thing]] = ContextVar("novitora_wanted", default=None)
+"""What the last download of this task is about. ``save()`` waits for one, and has to say so when its time is over."""
+
+
 def open_download(settings: Settings, source: DownloadSource, options: RequestOptions) -> Flow[Reading]:
     end = settings.calls.begin("download")
     try:
@@ -298,24 +308,37 @@ def open_download(settings: Settings, source: DownloadSource, options: RequestOp
 def begin_download(settings: Settings, source: DownloadSource, options: RequestOptions, end: Ending) -> Flow[Reading]:
     if not isinstance(cast(object, source), str) and not (isinstance(cast(object, source), Mapping) and "id" in source):
         raise NovitoraError("download() takes a job, a batch or a file, or the id of one.")
+    given = checked(options)
+    seconds = given.get("max_total")
+    total = None if seconds is None else Total(seconds)
+    own = cast(RequestOptions, {name: value for name, value in given.items() if name != "max_total"})
     # Until it was read, only its id is known, and that is enough to wait for it.
-    thing: Mapping[str, Any] = {"id": source} if isinstance(source, str) else cast(Any, source)
-    try:
+    thing: Thing = {"id": source} if isinstance(source, str) else cast(Any, source)
+    wanted.set(thing)
+
+    def work() -> Flow[Reading]:
+        nonlocal thing
         kind = {"job": "jobs", "batch": "batches"}.get(str(thing["id"]).partition("_")[0], "files")
         # An error can name a job of which only the id is known.
         if isinstance(source, str) or (kind != "files" and "status" not in thing):
             look = Call("GET", f"/v1/{kind}/{segment(thing['id'])}", is_step=True)
-            thing = yield from send_json(settings, look, options)
+            thing = yield from send_json(settings, look, own)
+            wanted.set(thing)
         call, file = place_of(settings, thing)
         call.is_step = True
         # Packed bytes would have other places than those a broken download asks for again.
         call.headers = {"accept-encoding": "identity"}
-        reading = Reading(settings, call, options, file, thing, end)
-        yield from reading.take((yield from send(settings, call, options, lambda answer: answer, stream=True)))
+        reading = Reading(settings, call, own, file, thing, total, end)
+        yield from reading.take((yield from send(settings, call, own, lambda answer: answer, stream=True)))
+        return reading
+
+    try:
+        if total is None:
+            return (yield from work())
+        return (yield Within(total, work()))
     except NovitoraError as error:
         about(thing, error)
         raise
-    return reading
 
 
 class _Facts:
@@ -332,6 +355,15 @@ class _Facts:
         """A plain file name, safe to save as it is."""
         self.size: Optional[int] = reading.size
         """Bytes, or None when the server did not say."""
+        self._rest = bytearray()
+        """What ``read()`` got and did not give yet."""
+        self._is_over = False
+
+    def _taken(self, size: int) -> Bytes:
+        end = len(self._rest) if size < 0 else size
+        taken = Bytes(self._rest[:end])
+        del self._rest[:end]
+        return taken
 
 
 class Download(_Facts):
@@ -344,10 +376,26 @@ class Download(_Facts):
     def __iter__(self) -> Iterator[Bytes]:
         """The bytes as they come. When the connection breaks it goes on where it stopped."""
         try:
+            if self._rest:
+                yield self._taken(-1)
             while (chunk := self._client.run(self._reading.next())) is not None:
                 yield chunk
         finally:
             self.close()
+
+    def read(self, size: Optional[int] = -1, /) -> Bytes:
+        """The next bytes, or all that are left. Nothing at the end. For what wants a file that it can read."""
+        count = -1 if size is None else size
+        while not self._is_over and (count < 0 or len(self._rest) < count):
+            self._is_over = True  # unless there is more
+            try:
+                if (chunk := self._client.run(self._reading.next())) is not None:
+                    self._rest += chunk
+                    self._is_over = False
+            finally:
+                if self._is_over:
+                    self.close()
+        return self._taken(count)
 
     def bytes(self) -> Bytes:
         return b"".join(self)
@@ -371,10 +419,26 @@ class AsyncDownload(_Facts):
     async def __aiter__(self) -> AsyncIterator[Bytes]:
         """The bytes as they come. When the connection breaks it goes on where it stopped."""
         try:
+            if self._rest:
+                yield self._taken(-1)
             while (chunk := await self._client.run(self._reading.next())) is not None:
                 yield chunk
         finally:
             await self.close()
+
+    async def read(self, size: Optional[int] = -1, /) -> Bytes:
+        """The next bytes, or all that are left. Nothing at the end. For what wants a file that it can read."""
+        count = -1 if size is None else size
+        while not self._is_over and (count < 0 or len(self._rest) < count):
+            self._is_over = True  # unless there is more
+            try:
+                if (chunk := await self._client.run(self._reading.next())) is not None:
+                    self._rest += chunk
+                    self._is_over = False
+            finally:
+                if self._is_over:
+                    await self.close()
+        return self._taken(count)
 
     async def bytes(self) -> Bytes:
         return b"".join([chunk async for chunk in self])
@@ -422,29 +486,111 @@ def _make_ready(target: Path, partial: Path, result: _Facts) -> BinaryIO:
     return file
 
 
-def _tell(target: Union[str, os.PathLike[str]], error: BaseException) -> None:
-    """Makes an error of the disk one of ours."""
+def _tell(target: Union[str, os.PathLike[str]], thing: Thing, error: BaseException) -> None:
+    """Names the job, and makes an error of the disk one of ours."""
     if isinstance(error, OSError) and not isinstance(error, NovitoraError):
-        raise about_file(f"The result cannot be saved as {os.fspath(target)}", error) from error
+        raise about(thing, about_file(f"The result cannot be saved as {os.fspath(target)}", error)) from error
+    about(thing, error)
+
+
+def _to_disk(path: Path) -> None:
+    """Waits until the bytes are on the disk itself, and not only in the memory of the system."""
+    # Windows wants the right to write for this. Elsewhere it is not needed, and a file can be there only to be read.
+    place = os.open(path, os.O_RDWR if os.name == "nt" else os.O_RDONLY)
+    try:
+        os.fsync(place)
+    finally:
+        os.close(place)
+
+
+def _put(partial: Path, target: Path, is_last_copy: bool, size: Optional[int]) -> None:
+    """Gives the whole file its name."""
+    if is_last_copy:
+        # `size` as it is known at the end: after a break the server may have said it for the first time.
+        there = partial.stat().st_size
+        if size is not None and there != size:
+            raise NovitoraError(
+                f"Only {there} of its {size} bytes were left, because the result was read before. "
+                "Nothing is saved or deleted."
+            )
+        _to_disk(partial)
+    os.replace(partial, target)
+    if is_last_copy:
+        # The new name as well. Windows cannot do that for a folder.
+        with suppress(OSError):
+            _to_disk(target.parent)
+
+
+def _limit(result: _Facts, total: Optional[Total]) -> None:
+    reading = result._reading
+    if total and (reading.total is None or total.end < reading.total.end):
+        reading.total = total
+
+
+def _delete(result: _Facts, target: Path, total: Optional[Total]) -> Flow[None]:
+    reading = result._reading
+    thing = reading.thing
+    words = f"The result is saved as {target}, but what our servers have of {thing.get('id')} is not deleted"
+
+    def work() -> Flow[None]:
+        try:
+            # Without a length nobody can tell whether the last byte is here.
+            if reading.size is None:
+                raise NovitoraError("the server did not say how long the result is.")
+            yield from delete_saved(reading.settings, thing, {})
+        except TimeOver as over:
+            over.args = (f"{words}, or not all of it.",)
+            raise
+        except Exception as error:
+            raise about(thing, NovitoraError(f"{words}: {error}")) from error
+
+    try:
+        if total is None:
+            yield from work()
+        else:
+            yield Within(total, work())
+    except NovitoraError as error:
+        about(thing, error)
+        raise
+
+
+PathOf = Union[str, os.PathLike[str]]
 
 
 @overload
-def save(download: Download, path: Union[str, os.PathLike[str]]) -> Path: ...
+def save(download: Download, path: PathOf, *, max_total: Optional[float] = None, then_delete: bool = False) -> Path: ...
 @overload
 def save(
-    download: Union[AsyncDownload, Awaitable[AsyncDownload]], path: Union[str, os.PathLike[str]]
+    download: Union[AsyncDownload, Awaitable[AsyncDownload]],
+    path: PathOf,
+    *,
+    max_total: Optional[float] = None,
+    then_delete: bool = False,
 ) -> Awaitable[Path]: ...
 def save(
-    download: Union[Download, AsyncDownload, Awaitable[AsyncDownload]], path: Union[str, os.PathLike[str]]
+    download: Union[Download, AsyncDownload, Awaitable[AsyncDownload]],
+    path: PathOf,
+    *,
+    max_total: Optional[float] = None,
+    then_delete: bool = False,
 ) -> Union[Path, Awaitable[Path]]:
     """Saves a result, and gives the path it was saved to.
 
     ``path`` is a file, or a folder when it ends with ``/`` or is one already: there the result keeps its own name.
     Missing folders are made, and a file of the same name is replaced. Until the last byte is here nothing stands at
     that path, so a broken download leaves no half a file. With ``AsyncNovitora`` you ``await`` it.
+
+    ``max_total`` is the most seconds that fetching and saving may take.
+
+    ``then_delete`` deletes the job from our servers as soon as its result is whole and on the disk, and with it the
+    files that the library sent for it. Files that you sent or named by their id stay. When the job has a file that this
+    did not save, such as the text of ``ocr-pdf``, only what was saved is deleted, and a line in the log says so. When
+    the result is saved and cannot be deleted, you get an error that says so.
     """
+    total = None if max_total is None else Total(max_total)
     if not isinstance(download, Download):
-        return _save_async(download, path)
+        return _save_async(download, path, total, then_delete)
+    _limit(download, total)
     target: Optional[Path] = None
     partial: Optional[Path] = None
     try:
@@ -452,21 +598,40 @@ def save(
         with _make_ready(target, partial, download) as file:
             for chunk in download:
                 file.write(chunk)
-        os.replace(partial, target)
+        _put(partial, target, then_delete, download._reading.size)
     except BaseException as error:
         if partial:
             with suppress(OSError):
                 partial.unlink()
         download.close()
-        _tell(target or path, error)
+        _tell(target or path, download._reading.thing, error)
         raise
+    if then_delete:
+        download._client.run(_delete(download, target, total))
     return target
 
 
+async def _in_time(total: Optional[Total], coming: Awaitable[AsyncDownload]) -> AsyncDownload:
+    if total is None:
+        return await coming
+    wanted.set(None)
+    before = time_over.set(total.end)
+    try:
+        with anyio.move_on_after(total.left()):
+            return await coming
+    finally:
+        time_over.reset(before)
+    raise about(wanted.get(), total.error(TimeOver()))
+
+
 async def _save_async(
-    download: Union[AsyncDownload, Awaitable[AsyncDownload]], path: Union[str, os.PathLike[str]]
+    download: Union[AsyncDownload, Awaitable[AsyncDownload]], path: PathOf, total: Optional[Total], then_delete: bool
 ) -> Path:
-    result = download if isinstance(download, AsyncDownload) else await download
+    if isinstance(download, AsyncDownload):
+        result = download
+    else:
+        result = await _in_time(total, download)
+    _limit(result, total)
     target: Optional[Path] = None
     partial: Optional[Path] = None
     try:
@@ -474,12 +639,14 @@ async def _save_async(
         with _make_ready(target, partial, result) as file:
             async for chunk in result:
                 await anyio.to_thread.run_sync(file.write, chunk)
-        os.replace(partial, target)
+        await anyio.to_thread.run_sync(_put, partial, target, then_delete, result._reading.size)
     except BaseException as error:
         if partial:
             with suppress(OSError):
                 partial.unlink()
         await result.close()  # in a task that was stopped nothing after an `await` may run
-        _tell(target or path, error)
+        _tell(target or path, result._reading.thing, error)
         raise
+    if then_delete:
+        await result._client.run(_delete(result, target, total))
     return target

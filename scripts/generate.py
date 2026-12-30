@@ -296,7 +296,7 @@ def render_tools(calls: list[dict[str, Any]]) -> str:
         "# pyright: reportOverlappingOverload=false\n",
         '"""What run() and start() take for each tool. Only type checkers and editors read this file."""\n\n',
         "from __future__ import annotations\n\n",
-        "from typing import Any, Callable, Literal, Mapping, Optional, Protocol, Unpack, overload\n\n",
+        "from typing import Any, Callable, Literal, Mapping, Optional, Protocol, Sequence, Union, Unpack, overload\n\n",
         "from . import types as t\nfrom ._steps import RequestOptions\n\n",
         '\n\nclass InputDoesNotFitTheTool:\n    """What a type checker sees when a field is misspelt: nothing can be done with it."""\n',
     ]
@@ -313,7 +313,9 @@ def render_tools(calls: list[dict[str, Any]]) -> str:
         out.append(f"\n\nclass {name}(Protocol):\n")
         known = ", ".join(json.dumps(tool) for tool, _ in of)
         update = f"on_update: Optional[Callable[[t.{usual}], object]] = None, "
-        wait = f"max_wait: Optional[float] = None, {update}" if waits else ""
+        # In a batch every job has warnings of its own.
+        fails = "fail_on_warnings: Union[bool, Sequence[str]] = False, " if usual == "Job" else ""
+        wait = f"max_wait: Optional[float] = None, {update}{fails}" if waits else ""
         define = "async def" if asynchronous else "def"
         star = "*, " if waits else ""
         for tool, call in of:

@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import errno
 import io
+import math
 import os
 import re
 import stat
 import threading
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import (
     IO,
@@ -19,6 +21,7 @@ from typing import (
     Any,
     Callable,
     Dict,
+    Generator,
     Iterator,
     List,
     Mapping,
@@ -30,7 +33,7 @@ from typing import (
 )
 
 from ._clean import one_line
-from ._errors import APIError, InvalidRequestError, NovitoraError, about_file
+from ._errors import APIError, InvalidRequestError, NotFoundError, NovitoraError, about_file
 from ._last_calls import ends_as
 from ._steps import (
     All,
@@ -38,6 +41,7 @@ from ._steps import (
     Call,
     Flow,
     Gated,
+    Locked,
     RequestOptions,
     Settings,
     Work,
@@ -48,6 +52,7 @@ from ._steps import (
     send_json,
     upload_key,
 )
+from ._streams import StreamFile
 
 if TYPE_CHECKING:
     from .types import FileObject
@@ -58,6 +63,16 @@ FILE_FIELDS = ("file", "files", "subtitles")
 ONE_REQUEST = 20 * 1024 * 1024
 """Files up to this size go through the API in one request, bigger ones in parts. It never changes: a repeat with the
 same key has to be the same request, also from a newer version of this library."""
+PART = 8 * 1024 * 1024
+PARTS = 40
+BIG_PART = 4 * PART
+MOST_PARTS = 1000
+"""A stream goes out in parts of 8 MB, in bigger ones when that would make more than 40 of them. The same in every
+language, and like ``ONE_REQUEST`` none of the four ever changes: a repeat with the same key has to ask for the same
+parts."""
+HELD = 64 * 1024 * 1024
+"""Bytes of a stream that are held at the same time. A part is held until the API has it, because no stream can be read
+twice."""
 MOST_JOBS = 1000
 """What a batch takes. It only keeps somebody from sending thousands of files for a batch that is then refused."""
 EMPTY = "data:application/octet-stream;base64,"
@@ -80,14 +95,15 @@ def from_path(path: Union[str, os.PathLike[str]], *, name: Optional[str] = None)
     return File(place, name or place.name)
 
 
-LocalFile = Union[File, bytes, bytearray, memoryview, IO[bytes]]
+LocalFile = Union[File, StreamFile, bytes, bytearray, memoryview, IO[bytes]]
 FileInput = Union[str, Mapping[str, object], LocalFile]
 """What a field takes that wants a file:
 
 - **text:** a link (``https://…``), the id of a file (``file_…``) or of a job (``job_…``), or ``data:…;base64,…``;
 - **a job or a file** as the API gave it, so the result of one tool goes straight into the next;
 - **the file itself:** ``from_path("invoice.docx")``, ``File(data, "photo.heic")``, bytes, or a file opened
-  with ``"rb"``.
+  with ``"rb"``;
+- **a file that is still on its way:** ``from_stream(stream, name="film.mov", size=…)``.
 
 Text is never a path on the disk. So an address that somebody else gives you can never make your server send one of its
 own files."""
@@ -99,7 +115,7 @@ class Source:
     def __init__(self, data: Union[bytes, bytearray, memoryview, IO[bytes], Path], field: str) -> None:
         self.path: Optional[Path] = None
         self.stream: Optional[IO[bytes]] = None
-        self.bytes = b""
+        self.bytes: Union[bytes, bytearray] = b""
         self.start = 0
         self.lock = threading.Lock()
         if isinstance(data, Path):
@@ -163,7 +179,7 @@ class Source:
                     self.stream.seek(self.start + offset)
                     chunk = self.stream.read(wanted)
             else:
-                chunk = self.bytes[offset : offset + wanted]
+                chunk = bytes(memoryview(self.bytes)[offset : offset + wanted])
             if not chunk:
                 raise NovitoraError("The file became shorter while it was being sent.")
             offset += len(chunk)
@@ -195,6 +211,19 @@ class Opened(NamedTuple):
     name: str
 
 
+def held(body: bytearray) -> Source:
+    """Bytes of our own, which nobody changes any more. So they are not copied."""
+    source = Source(b"", "file")
+    source.bytes = body
+    source.size = len(body)
+    return source
+
+
+def last_part(name: str) -> str:
+    # On Linux a name can be any bytes. What is no text in it cannot be sent.
+    return re.sub(r"[\ud800-\udfff]", "\ufffd", re.split(r"[\\/]", name)[-1]) or "file"
+
+
 def open_file(value: object, field: str) -> Opened:
     name: object = "file"
     if isinstance(value, File):
@@ -203,9 +232,7 @@ def open_file(value: object, field: str) -> Opened:
         name = getattr(value, "name", None)
     source = Source(cast(Any, value), field)
     # An open file that has no name on the disk gives a number.
-    last = re.split(r"[\\/]", name)[-1] if isinstance(name, str) else ""
-    # On Linux a name can be any bytes. What is no text in it cannot be sent.
-    return Opened(source, re.sub(r"[\ud800-\udfff]", "\ufffd", last) or "file")
+    return Opened(source, last_part(name) if isinstance(name, str) else "file")
 
 
 def reference_of(value: object, field: str) -> Optional[str]:
@@ -225,7 +252,7 @@ def reference_of(value: object, field: str) -> Optional[str]:
 
 
 def is_file(value: object) -> bool:
-    return isinstance(value, (File, bytes, bytearray, memoryview)) or callable(getattr(value, "read", None))
+    return isinstance(value, (File, StreamFile, bytes, bytearray, memoryview)) or callable(getattr(value, "read", None))
 
 
 def quoted(text: str) -> str:
@@ -264,6 +291,12 @@ def send_file(
     return (yield from settings.calls.follow("upload", send_parts(settings, file, own, options, patient)))
 
 
+def too_slow() -> NovitoraError:
+    """The addresses of an upload ended ``ROUNDS`` times before all of it had gone."""
+    problem = NovitoraError("The addresses for this upload ran out again and again: the connection is too slow.")
+    return ends_as("late", problem)
+
+
 def send_parts(
     settings: Settings,
     file: Opened,
@@ -293,8 +326,7 @@ def send_parts(
             look = Call("GET", f"/v1/files/{segment(uploaded['id'])}", patient=patient, is_step=True)
             return (yield from send_json(settings, look, options))
         uploaded = yield from send_json(settings, ask, own)
-    problem = NovitoraError("The addresses for this upload ran out again and again: the connection is too slow.")
-    raise ends_as("late", problem)
+    raise too_slow()
 
 
 def send_part(
@@ -322,6 +354,125 @@ def send_part(
             yield Gated(put())
     except Exception as error:
         failures.append(error)
+
+
+class Upload:
+    """An upload in parts, as the API sees it now."""
+
+    def __init__(self, uploaded: FileObject) -> None:
+        self.uploaded = uploaded
+        self.round = 1
+        self.lock: Any = None
+        self.guard = threading.Lock()
+
+    def missing(self, number: int) -> Any:
+        parts = (self.uploaded.get("upload") or {}).get("parts") or []
+        return next((part for part in parts if part["number"] == number and not part["received"]), None)
+
+
+def part_size_of(size: int) -> int:
+    return max(PART, min(BIG_PART, math.ceil(size / PARTS)), math.ceil(size / MOST_PARTS))
+
+
+def send_stream(
+    settings: Settings,
+    file: StreamFile,
+    key: str,
+    options: RequestOptions,
+    patient: Optional[Callable[[], bool]] = None,
+) -> Flow[FileObject]:
+    """Sends a stream while it arrives, and gives the file back as the API sees it. A part stays in memory until the API
+    has it, so a connection that breaks costs one part. What nobody knows the size of is collected first."""
+    file.check()
+    try:
+        if file.size is not None and file.size > ONE_REQUEST:
+            parts = send_stream_parts(settings, file, file.size, key, options, patient)
+            return (yield from settings.calls.follow("upload", parts))
+        whole = yield from file.collect()
+        return (yield from send_file(settings, Opened(held(whole), last_part(file.name)), key, options, patient))
+    finally:
+        file.close()  # now, and not when all others of this job are sent as well
+
+
+def send_stream_parts(
+    settings: Settings,
+    file: StreamFile,
+    size: int,
+    key: str,
+    options: RequestOptions,
+    patient: Optional[Callable[[], bool]],
+) -> Flow[FileObject]:
+    part_size = part_size_of(size)
+    start = {"name": last_part(file.name), "size": size, "part_size": part_size}
+    failures: List[Exception] = []
+    # What waits stops when another part failed, not only when another file did.
+    waits = None if patient is None else lambda: not failures and patient()
+    ask = Call("POST", "/v1/files/start-upload", json=start, takes_key=True, patient=waits, is_step=True)
+    own = cast(RequestOptions, {**options, "idempotency_key": key})
+    upload = Upload((yield from send_json(settings, ask, own)))
+    now = upload.uploaded.get("upload")
+    if not now:
+        return upload.uploaded  # an earlier call with this key has sent it all
+    todo = sorted(now["parts"], key=lambda part: part["offset"], reverse=True)
+
+    def renew(old: int) -> Flow[None]:
+        # New addresses, once for all parts that found the old ones over.
+        if old == upload.round:
+            upload.uploaded = yield from send_json(settings, ask, own)
+            upload.round += 1
+
+    def next_part() -> Flow[List[Tuple[int, bytearray]]]:
+        if failures or not todo:
+            return []
+        part = todo.pop()
+        body = yield from file.take(part["size"])
+        if not todo:
+            # Before the last part goes: with that one the file would be complete, whatever else is in the stream.
+            yield from file.end()
+        return [(part["number"], body)]
+
+    def put(number: int, body: bytearray) -> Flow[None]:
+        for _ in range(ROUNDS):
+            old = upload.round
+            part = upload.missing(number)
+            if part is None:
+                return
+            headers = (upload.uploaded.get("upload") or {}).get("headers") or {}
+            data = Body([(held(body), 0, len(body))])
+            url = settings.link(part["url"])
+            call = Call("PUT", url, body=data, headers=headers, auth=False, patient=waits, is_step=True)
+            try:
+                yield Gated(send(settings, call, options, lambda answer: None))
+                return
+            except NotFoundError:
+                pass
+            yield Locked(upload, renew(old))
+        raise too_slow()
+
+    def work() -> Flow[None]:
+        try:
+            while part := (yield Locked(file, next_part())):
+                yield from put(*part.pop())
+        except Exception as error:
+            failures.append(error)
+
+    yield All([work() for _ in range(max(1, min(4, HELD // part_size)))])
+    if failures:
+        raise failures[0]
+    look = Call("GET", f"/v1/files/{segment(upload.uploaded['id'])}", patient=patient, is_step=True)
+    return (yield from send_json(settings, look, options))
+
+
+class Turn:
+    """One stream after the other, so that all of them together need no more memory than one."""
+
+    def __init__(self) -> None:
+        self.lock: Any = None
+        self.guard = threading.Lock()
+
+
+Sent = Dict[str, float]
+"""The ids of the files that were sent for a job on their own, each with the number of jobs that take it."""
 
 
 class Local(NamedTuple):
@@ -401,42 +552,104 @@ def send_all(flows: List[Flow[None]], failures: List[Exception]) -> Flow[None]:
 
 def prepare_input(
     settings: Settings, input: Mapping[str, Any], key: str, options: RequestOptions
-) -> Flow[Dict[str, Any]]:
-    """Turns a tool's input into the part of a ``Call`` that sends it.
+) -> Flow[Tuple[Dict[str, Any], Sent]]:
+    """Turns a tool's input into the part of a ``Call`` that sends it, and says what was sent for it before.
 
     Small files travel in the start itself, so deleting the job deletes them too. Bigger ones, and files that stand
     beside links or ids, are sent first and named by their id.
     """
     fields, local, named = look_at(input)
     if not local:
-        return {"json": fields}
+        return {"json": fields}, {}
+    with own_streams(local):
+        return (yield from prepare_files(settings, fields, local, named, key, options))
 
-    files: List[Tuple[Local, Opened]] = yield Work(lambda: [(one, open_file(one.value, one.field)) for one in local])
-    if not named and sum(opened.source.size for _, opened in files) <= ONE_REQUEST:
+
+@contextmanager
+def own_streams(local: List[Local]) -> Generator[None, None, None]:
+    """Takes the streams for this call alone, and lets go of them at its end: what is left of them, and what was
+    collected."""
+    call = object()  # not `local`: a stream that the caller keeps would keep all other files as well
+    streams = [one.value for one in local if isinstance(one.value, StreamFile)]
+    try:
+        for one in streams:
+            one.claim(call)
+        yield
+    finally:
+        for one in streams:
+            if one.owner is call:
+                one.close()
+
+
+def open_all(all: List[Local]) -> Flow[List[Union[StreamFile, Opened]]]:
+    """Finds the one that is not there before anything is sent. That reads nothing yet."""
+
+    def opened(one: Local) -> Union[StreamFile, Opened]:
+        if isinstance(one.value, StreamFile):
+            one.value.check()
+            return one.value
+        return open_file(one.value, one.spot)
+
+    return (yield Work(lambda: [opened(one) for one in all]))
+
+
+def prepare_files(
+    settings: Settings, fields: Dict[str, Any], local: List[Local], named: int, key: str, options: RequestOptions
+) -> Flow[Tuple[Dict[str, Any], Sent]]:
+    files = list(zip(local, (yield from open_all(local)), strict=True))
+    # What has a size counts first, so that no stream is read for nothing.
+    size: float = sum((one.size or 0) if isinstance(one, StreamFile) else one.source.size for _, one in files)
+    for _, one in files:
+        if named or size > ONE_REQUEST:
+            break
+        if isinstance(one, StreamFile) and one.size is None:
+            fits = yield from one.fits(ONE_REQUEST - int(size))
+            size += len((yield from one.collect())) if fits else math.inf
+    if not named and size <= ONE_REQUEST:
         form: List[Tuple[str, Union[str, Opened]]] = []
         for field, value in fields.items():
-            here = [opened for one, opened in files if one.field == field]
+            here = [one for place, one in files if place.field == field]
             if here:
-                form.extend((field, opened) for opened in here)
+                for one in here:
+                    if isinstance(one, StreamFile):
+                        one = Opened(held((yield from one.collect())), last_part(one.name))
+                    form.append((field, one))
             elif isinstance(value, (list, tuple, Mapping, set, frozenset)):
                 form.append((field, json_of(value)))
             elif value is not None:
                 form.append((field, plain(value)))
-        return form_of(form)
+        return form_of(form), {}
 
-    def upload(one: Local, opened: Opened) -> Flow[None]:
-        sent = yield from send_file(settings, opened, upload_key(key, one.field, one.place), options)
-        one.holder[one.at] = sent["id"]
+    sent: Sent = {}
+    turn = Turn()
+    streams: Dict[int, FileObject] = {}
+    """The same stream can stand in two places, and can be read only once."""
+    names = {id(one): upload_key(key, place.field, place.place) for place, one in reversed(files)}
+    """It has the key of its first place, whichever of them comes first here."""
 
-    yield from send_all([upload(one, opened) for one, opened in files], [])
-    return {"json": fields}
+    def stream(one: StreamFile, name: str) -> Flow[FileObject]:
+        if id(one) not in streams:
+            streams[id(one)] = yield from send_stream(settings, one, name, options)
+        return streams[id(one)]
+
+    def upload(place: Local, one: Union[StreamFile, Opened]) -> Flow[None]:
+        name = names[id(one)]
+        if isinstance(one, StreamFile):
+            file = yield Locked(turn, stream(one, name))
+        else:
+            file = yield from send_file(settings, one, name, options)
+        sent[file["id"]] = 1
+        place.holder[place.at] = file["id"]
+
+    yield from send_all([upload(place, one) for place, one in files], [])
+    return {"json": fields}, sent
 
 
 def prepare_batch(
     settings: Settings, input: Mapping[str, Any], key: str, options: RequestOptions
-) -> Flow[Dict[str, Any]]:
-    """Turns the input of a batch into the JSON that starts it. A batch takes no form, so every file of this side is
-    sent first and named by its id."""
+) -> Flow[Tuple[Dict[str, Any], Sent]]:
+    """Turns the input of a batch into the JSON that starts it, and says what was sent for it. A batch takes no form, so
+    every file of this side is sent first and named by its id."""
     fields, local, _ = look_at({name: value for name, value in input.items() if name != "jobs"})
     jobs = input.get("jobs")
     if isinstance(jobs, (list, tuple)):
@@ -453,8 +666,20 @@ def prepare_batch(
     elif jobs is not None:
         fields["jobs"] = jobs
     if not local:
-        return fields
+        return fields, {}
+    with own_streams(local):
+        return (yield from prepare_many(settings, fields, local, key, options))
 
+
+def jobs_of(places: List[Local]) -> float:
+    """How many jobs of a batch take a file. One that stands beside ``files`` and ``jobs`` is for all of them."""
+    jobs = {found and found[0] for found in (re.match(r"(files|jobs)\[\d+\]", one.spot) for one in places)}
+    return math.inf if None in jobs else len(jobs)
+
+
+def prepare_many(
+    settings: Settings, fields: Dict[str, Any], local: List[Local], key: str, options: RequestOptions
+) -> Flow[Tuple[Dict[str, Any], Sent]]:
     # Both are lists by now, or something that the API refuses.
     lists = [cast(List[object], one) for one in (fields.get("files"), fields.get("jobs")) if isinstance(one, list)]
     most = max(map(len, lists), default=0)
@@ -466,24 +691,39 @@ def prepare_batch(
         same.setdefault(id(one.value), []).append(one)
 
     failures: List[Exception] = []
+    all_sent: Sent = {}
+    turn = Turn()
 
-    def upload(places: List[Local], opened: Opened) -> Flow[None]:
+    def upload(places: List[Local], opened: Union[StreamFile, Opened]) -> Flow[None]:
+        if isinstance(opened, StreamFile):
+            yield Locked(turn, upload_one(places, opened))
+        else:
+            yield from upload_one(places, opened)
+
+    def upload_one(places: List[Local], opened: Union[StreamFile, Opened]) -> Flow[None]:
         one = places[0]
         sent = EMPTY
-        if opened.source.size:
+        if failures:
+            return
+        is_empty = (yield from opened.fits(0)) if isinstance(opened, StreamFile) else not opened.source.size
+        if not is_empty:
+            own = upload_key(key, one.field, one.place)
             try:
-                own = upload_key(key, one.field, one.place)
-                file = yield from send_file(settings, opened, own, options, lambda: not failures)
+                if isinstance(opened, StreamFile):
+                    file = yield from send_stream(settings, opened, own, options, lambda: not failures)
+                else:
+                    file = yield from send_file(settings, opened, own, options, lambda: not failures)
             except InvalidRequestError as error:
                 # Says which of a thousand files it was.
                 error.args = (one_line(f"{one.spot} ({opened.name}): {error}"),)
                 error.param = one.spot
                 raise
             sent = file["id"]
+            all_sent[sent] = jobs_of(places)
         for place in places:
             place.holder[place.at] = sent
 
-    # All are opened before the first one is sent. That reads nothing yet, and finds the one that is not there.
-    opened: List[Opened] = yield Work(lambda: [open_file(places[0].value, places[0].spot) for places in same.values()])
+    # All are opened before the first one is sent.
+    opened = yield from open_all([places[0] for places in same.values()])
     yield from send_all([upload(places, one) for places, one in zip(same.values(), opened, strict=True)], failures)
-    return fields
+    return fields, all_sent

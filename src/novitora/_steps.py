@@ -54,7 +54,7 @@ from ._errors import (
     quoted,
     retry_after_seconds,
 )
-from ._last_calls import Kind, LastCalls
+from ._last_calls import Kind, LastCalls, ends_as
 from ._version import __version__
 
 if TYPE_CHECKING:
@@ -97,6 +97,10 @@ class RequestOptions(TypedDict, total=False):
     """Names this piece of work, so that a repeat never does it twice. A new one for each call when left out."""
     timeout: Optional[float]
     """Seconds this request may take, more than 0."""
+    max_total: Optional[float]
+    """Seconds for all of the call, more than 0: sending, repeats and waiting together, and for a download until its
+    last byte is here. When they are over you get an ``APITimeoutError``, with the job on it if one has started, and
+    with the repeat key. In a list it counts for each page."""
     retries: Optional[bool]
     """``False`` never sends this request twice."""
     headers: Optional[Mapping[str, str]]
@@ -141,6 +145,34 @@ class Answer:
     """What ``NextChunk`` takes, for the same case."""
     tried: int = 1
     """How many tries it took to get here."""
+
+
+class TimeOver(NovitoraError):
+    """The time of the whole call is over. Only inside the library: the caller gets an ``APITimeoutError``."""
+
+    def __init__(self) -> None:
+        super().__init__("")
+        ends_as("late", self)
+
+
+class Total:
+    """The clock of a call with ``max_total``."""
+
+    def __init__(self, seconds: object) -> None:
+        if not is_number(seconds) or not 0 < seconds < math.inf:
+            raise NovitoraError("max_total is a number of seconds, more than 0.")
+        self.seconds = seconds
+        self.end = monotonic() + seconds
+
+    def left(self) -> float:
+        return max(0.0, self.end - monotonic())
+
+    def error(self, over: TimeOver) -> APITimeoutError:
+        """What the caller gets, with all that is known."""
+        more = f" {over}" if str(over) else ""
+        late = APITimeoutError(f"The {self.seconds:g} seconds of `max_total` are over.{more}")
+        late.__dict__.update(over.__dict__)
+        return late
 
 
 class Broken(Exception):
@@ -198,6 +230,14 @@ class Work:
 
 
 @dataclass
+class Read:
+    """The next bytes of a stream of the caller's. ``function`` gives them, or with ``async`` something to wait for."""
+
+    function: Callable[[], Any] = field(repr=False)
+    is_async: bool
+
+
+@dataclass
 class NextChunk:
     """The next bytes of an open response, or None at its end."""
 
@@ -217,14 +257,41 @@ class Gated:
 
 
 @dataclass
+class Locked:
+    """A flow that only one at a time may run. ``holder`` has a ``lock``, which the runner makes."""
+
+    holder: Any = field(repr=False)
+    flow: Flow[Any]
+
+
+@dataclass
+class Within:
+    """A flow that has to end in time, whatever it is doing."""
+
+    total: Total
+    flow: Flow[Any]
+
+
+@dataclass
 class All:
     """Runs flows, a few at the same time. They keep their results and their errors themselves."""
 
     flows: Sequence[Flow[None]]
 
 
-Step = Union[Send, Sleep, Ask, Work, NextChunk, Close, Gated, All]
+Step = Union[Send, Sleep, Ask, Work, Read, NextChunk, Close, Gated, Locked, Within, All]
 Flow = Generator[Step, Any, T]
+
+
+def within(options: RequestOptions, work: Callable[[RequestOptions, float], Flow[T]]) -> Flow[T]:
+    """Does the work within ``max_total``, when there is one. The work gets options without it, and when its time is
+    over."""
+    own = cast(RequestOptions, {name: value for name, value in options.items() if name != "max_total"})
+    seconds = options.get("max_total")
+    if seconds is None:
+        return (yield from work(own, math.inf))
+    total = Total(seconds)
+    return (yield Within(total, work(own, total.end)))
 
 
 def segment(value: str) -> str:
@@ -477,6 +544,8 @@ def send(
 ) -> Flow[T]:
     """Sends a request, reads its answer with ``read``, and repeats both when that is safe: three tries in all."""
     given = checked(options)
+    if given.get("max_total") is not None:
+        return (yield from within(given, lambda own, _: send(settings, call, own, read, stream)))
     # One key for the call as a whole, so all its tries are the same piece of work.
     key = (given.get("idempotency_key") or new_repeat_key()) if call.takes_key else None
     if call.is_step:

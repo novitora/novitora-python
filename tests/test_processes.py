@@ -98,7 +98,7 @@ import os, sys, threading, time
 from novitora import Novitora
 client = Novitora(api_key="nvt_live_eu_x", base_url=sys.argv[1])
 threading.Thread(target=client.files.upload, args=[bytes(21 << 20)], daemon=True).start()
-while client._client.open().gate.came < 4:
+while client._client.open().gate.inside < 4:
     time.sleep(0.01)
 child = os.fork()
 if child:
@@ -120,7 +120,7 @@ import _thread, sys, threading, time
 from novitora import Novitora
 client = Novitora(api_key="nvt_live_eu_x", base_url=sys.argv[1])
 def stop():
-    while client._client.open().gate.came < 4:
+    while client._client.open().gate.inside < 4:
         time.sleep(0.01)
     _thread.interrupt_main()
 threading.Thread(target=stop, daemon=True).start()

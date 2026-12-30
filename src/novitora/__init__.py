@@ -20,6 +20,7 @@ from ._errors import (
     ConflictError,
     InvalidRequestError,
     JobFailedError,
+    JobWarningError,
     NotFoundError,
     NovitoraError,
     PaymentRequiredError,
@@ -31,6 +32,7 @@ from ._errors import (
 from ._files import File, FileInput, LocalFile, from_path
 from ._pages import AsyncPages, Page, Pages
 from ._steps import RequestOptions
+from ._streams import ByteStream, StreamFile, from_stream
 from ._version import __version__
 from ._webhook_handler import WebhookAnswer, WebhookStore, handle_webhook, handle_webhook_async
 from ._webhooks import verify_webhook
@@ -43,6 +45,7 @@ __all__ = [
     "AsyncNovitora",
     "AsyncPages",
     "AuthenticationError",
+    "ByteStream",
     "ConflictError",
     "Download",
     "DownloadSource",
@@ -50,6 +53,7 @@ __all__ = [
     "FileInput",
     "InvalidRequestError",
     "JobFailedError",
+    "JobWarningError",
     "LocalFile",
     "NotFoundError",
     "Novitora",
@@ -61,11 +65,13 @@ __all__ = [
     "RateLimitError",
     "RequestOptions",
     "ServerError",
+    "StreamFile",
     "WebhookAnswer",
     "WebhookStore",
     "WebhookVerificationError",
     "__version__",
     "from_path",
+    "from_stream",
     "handle_webhook",
     "handle_webhook_async",
     "has_ended",

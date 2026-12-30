@@ -9,12 +9,12 @@ import re
 import ssl
 import time
 from functools import cache
-from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple, Type, cast
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Tuple, Type, cast
 
 from ._clean import one_line, text_in
 
 if TYPE_CHECKING:
-    from .types import Batch, Job
+    from .types import Batch, Job, JobWarning
 
 
 class NovitoraError(Exception):
@@ -213,7 +213,7 @@ class APIConnectionError(NovitoraError):
 
 
 class APITimeoutError(APIConnectionError):
-    """The answer took longer than ``timeout``."""
+    """The answer took longer than ``timeout``, or the whole call longer than ``max_total``."""
 
 
 class JobFailedError(NovitoraError):
@@ -234,6 +234,20 @@ class JobFailedError(NovitoraError):
         self.code = text_in(error.get("code")) or ("job_canceled" if job.get("status") == "canceled" else "unknown")
         self.param = text_in(error.get("param"))
         self.retryable = bool(error.get("retryable"))
+
+
+class JobWarningError(NovitoraError):
+    """The job is done, but with a warning that ``fail_on_warnings`` names. It is paid as usual, and its result can be
+    fetched: ``download(error.job)``."""
+
+    job: Job
+    warnings: List[JobWarning]
+    """Those that made it an error. ``job["warnings"]`` has all of them."""
+
+    def __init__(self, job: Job, warnings: List[JobWarning]) -> None:
+        super().__init__(" ".join(f"{one.get('message')} ({one.get('code')})" for one in warnings))
+        self.job = job  # pyright: ignore[reportIncompatibleVariableOverride]
+        self.warnings = warnings
 
 
 class WebhookVerificationError(NovitoraError):

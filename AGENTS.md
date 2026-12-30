@@ -19,6 +19,9 @@
   `names.json`.
 - **Public names** stand in `names.json`, the same file in every language. A name of a release never goes away without a
   new first number. That number belongs to this library and has nothing to do with `/v1`.
+- **What comes from outside goes through `_clean.py`:** a text into an error with `one_line()`, a name onto a disk with
+  `safe_name()`. A link from an answer goes through `Settings.link()`, and an answer is read only in `_runners.py`, which
+  stops at `LARGEST_ANSWER`, 64 MB.
 - **One logic for both clients:** what a call does stands in flows (`_steps.py` explains them), and only `_runners.py`
   knows whether it runs with `async`. Never write the same rule twice.
 - **Never twice:** every start and upload carries a repeat key, the same one on each try, and it stands on the error when

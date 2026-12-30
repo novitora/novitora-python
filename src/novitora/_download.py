@@ -17,6 +17,7 @@ from typing import (
     Any,
     AsyncIterator,
     Awaitable,
+    BinaryIO,
     Deque,
     Iterator,
     Mapping,
@@ -30,6 +31,7 @@ from urllib.parse import unquote
 
 import anyio.to_thread
 
+from ._clean import safe_name
 from ._errors import APIConnectionError, APIError, NovitoraError, about_file
 from ._steps import (
     TRIES,
@@ -66,14 +68,6 @@ def name_in(header: str) -> Optional[str]:
     return (found[1] or found[2] or "").strip() if found else None
 
 
-def safe_name(name: Optional[str], unnamed: str) -> str:
-    """A plain file name: no folder, and nothing that Windows reads as something else."""
-    last = re.sub(r"[\x00-\x1f]", "", re.split(r"[\\/]", name or "")[-1])
-    if os.name == "nt":
-        last = re.sub(r'[<>:"|?*]', "_", last)
-    return unnamed if last in ("", ".", "..") else last
-
-
 def about(thing: Mapping[str, Any], error: NovitoraError) -> None:
     """Names the job or the batch on an error, so whoever catches it goes on with that and does not pay for it again."""
     kind = str(thing["id"]).partition("_")[0]
@@ -81,24 +75,24 @@ def about(thing: Mapping[str, Any], error: NovitoraError) -> None:
         setattr(error, kind, thing)
 
 
-def place_of(thing: Mapping[str, Any]) -> Tuple[Call, Optional[Mapping[str, Any]]]:
+def place_of(settings: Settings, thing: Mapping[str, Any]) -> Tuple[Call, Optional[Mapping[str, Any]]]:
     """Where the bytes are: the link, or the API itself when there is none. And what the API knows of the file, when it
     is a single one: nobody knows the name and the size of a ZIP before it comes."""
     if "counts" in thing:
         # Without a link the API says why: the batch has not ended, or it has no ZIP.
         if thing["download_url"]:
-            return Call("GET", thing["download_url"], auth=False), None
+            return Call("GET", settings.link(thing["download_url"]), auth=False), None
         return Call("GET", f"/v1/batches/{segment(thing['id'])}/content"), None
     if "outputs" not in thing:
         if thing.get("url"):
-            return Call("GET", thing["url"], auth=False), thing
+            return Call("GET", settings.link(thing["url"]), auth=False), thing
         return Call("GET", f"/v1/files/{segment(thing['id'])}/content"), thing
     if thing["status"] == "succeeded" and thing["output_count"] == 0:
         raise NovitoraError(f"The job {thing['id']} made no file. What it found is in `data`.")
     results = [file for file in thing["outputs"] if file.get("label") is None]
     file = results[0] if len(results) == 1 else None
     if thing["download_url"]:
-        return Call("GET", thing["download_url"], auth=False), file
+        return Call("GET", settings.link(thing["download_url"]), auth=False), file
     return Call("GET", f"/v1/jobs/{segment(thing['id'])}/content"), file
 
 
@@ -289,7 +283,7 @@ def open_download(settings: Settings, source: DownloadSource, options: RequestOp
         # An error can name a job of which only the id is known.
         if isinstance(source, str) or (kind != "files" and "status" not in thing):
             thing = yield from send_json(settings, Call("GET", f"/v1/{kind}/{segment(thing['id'])}"), options)
-        call, file = place_of(thing)
+        call, file = place_of(settings, thing)
         # Packed bytes would have other places than those a broken download asks for again.
         call.headers = {"accept-encoding": "identity"}
         reading = Reading(settings, call, options, file, thing)
@@ -378,7 +372,7 @@ def places(name: str, path: Union[str, os.PathLike[str]]) -> Tuple[Path, Path]:
     return target, target.with_name(f".novitora-{secrets.token_hex(6)}.part")
 
 
-def _make_ready(target: Path, result: _Facts) -> None:
+def _make_ready(target: Path, partial: Path, result: _Facts) -> BinaryIO:
     if result.is_zip and target.suffix.lower() != ".zip":
         raise NovitoraError(
             "The result is several files, so it comes as a ZIP. End the path with .zip, or take the files one by one: "
@@ -389,6 +383,17 @@ def _make_ready(target: Path, result: _Facts) -> None:
     if target.exists() and not target.is_file():
         raise NovitoraError(f'"{target}" is not a file, perhaps a folder.')
     target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        return open(partial, "xb")
+    # What only its owner could read stays so, from the first byte on.
+    mode = target.stat().st_mode & 0o777
+    file = open(partial, "xb", opener=lambda path, flags: os.open(path, flags, mode))  # noqa: SIM115
+    try:
+        os.chmod(partial, mode)
+    except BaseException:
+        file.close()  # an open file cannot be removed on Windows
+        raise
+    return file
 
 
 def _tell(target: Union[str, os.PathLike[str]], error: BaseException) -> None:
@@ -418,8 +423,7 @@ def save(
     partial: Optional[Path] = None
     try:
         target, partial = places(download.name, path)
-        _make_ready(target, download)
-        with open(partial, "xb") as file:
+        with _make_ready(target, partial, download) as file:
             for chunk in download:
                 file.write(chunk)
         os.replace(partial, target)
@@ -441,8 +445,7 @@ async def _save_async(
     partial: Optional[Path] = None
     try:
         target, partial = places(result.name, path)
-        _make_ready(target, result)
-        with open(partial, "xb") as file:
+        with _make_ready(target, partial, result) as file:
             async for chunk in result:
                 await anyio.to_thread.run_sync(file.write, chunk)
         os.replace(partial, target)

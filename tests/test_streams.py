@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import json
 import logging
+import os
 import threading
 import time
 from pathlib import Path
@@ -379,6 +381,25 @@ def test_then_delete_leaves_nothing_on_the_server(
     assert store.jobs == {}
     assert list(store.files) == [own["id"]]
     assert [one for one in caplog.records if one.levelno >= logging.WARNING] == []
+
+
+def test_a_file_that_can_only_be_read_is_replaced_by_one_like_it_and_on_windows_it_stays(
+    serve: Serve, do: Do, tmp_path: Path
+) -> None:
+    store = Store(serve)
+    done = do(store.server, lambda client: client.run("convert", {"file": b"a", "to": "pdf"}))
+    target = tmp_path / "r.pdf"
+    target.write_bytes(b"an older one")
+    target.chmod(0o444)
+    is_kept = os.name == "nt"  # as the system there wants it
+    for then_delete in (False, True):
+        with pytest.raises(NovitoraError, match="cannot be saved") if is_kept else contextlib.nullcontext():
+            do(store.server, lambda client: save(client.download(done), target, then_delete=then_delete))  # noqa: B023
+        assert len(store.jobs) == (0 if then_delete and not is_kept else 1)
+        assert target.read_bytes() == (b"an older one" if is_kept else b"the result")
+        assert target.stat().st_mode & 0o222 == 0
+        assert [one.name for one in tmp_path.iterdir()] == ["r.pdf"]
+    target.chmod(0o666)  # so that it can be cleared away
 
 
 def test_then_delete_deletes_nothing_when_the_save_failed_and_says_it_when_only_the_deleting_did(

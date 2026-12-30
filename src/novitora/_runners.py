@@ -12,7 +12,6 @@ import contextvars
 import errno
 import functools
 import inspect
-import math
 import os
 import socket
 import ssl
@@ -482,14 +481,7 @@ class Runner:
             raise TimeOver()
         if isinstance(step, Send):
             # What is on its way when the time is over must not go on by itself: it could start a job.
-            left = total.left() if total else math.inf
-            try:
-                return in_time(total, lambda: self.send(step, min(step.timeout, left)))
-            except Late:
-                # It had only what was left of the whole call. A clock with big steps can still show a rest.
-                if left <= step.timeout:
-                    raise TimeOver() from None
-                raise
+            return in_time(total, lambda: self.send(step, min(step.timeout, total.left()) if total else step.timeout))
         if isinstance(step, Sleep):
             time.sleep(min(step.seconds, total.left()) if total else step.seconds)
             if total and not total.left():

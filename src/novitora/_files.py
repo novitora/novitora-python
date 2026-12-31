@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import errno
+import hashlib
 import io
 import math
 import os
@@ -32,10 +33,12 @@ from typing import (
     cast,
 )
 
+from ._checksum import content_digest, has_checksum, hex_sha256, matches_file
 from ._clean import one_line
 from ._errors import APIError, InvalidRequestError, NotFoundError, NovitoraError, about_file
 from ._last_calls import ends_as
 from ._steps import (
+    TRIES,
     All,
     Broken,
     Call,
@@ -44,8 +47,12 @@ from ._steps import (
     Locked,
     RequestOptions,
     Settings,
+    Sleep,
     Work,
     json_of,
+    lower,
+    new_repeat_key,
+    pause_before,
     plain,
     segment,
     send,
@@ -187,7 +194,7 @@ class Source:
             yield chunk
 
 
-Piece = Union[bytes, Tuple[Source, int, int]]
+Piece = Union[bytes, Tuple[Source, int, int], Tuple[Source, int, int, List[bytes]]]
 
 
 class Body:
@@ -201,9 +208,16 @@ class Body:
         for piece in self.pieces:
             if isinstance(piece, bytes):
                 yield piece
-            else:
+            elif len(piece) == 3:
                 source, offset, length = piece
                 yield from source.read(offset, length)
+            else:
+                source, offset, length, sink = piece
+                digest = hashlib.sha256()
+                for chunk in source.read(offset, length):
+                    digest.update(chunk)
+                    yield chunk
+                sink[:] = [digest.digest()]
 
 
 class Opened(NamedTuple):
@@ -259,7 +273,7 @@ def quoted(text: str) -> str:
     return text.replace('"', "%22").replace("\r", "%0D").replace("\n", "%0A")
 
 
-def form_of(fields: List[Tuple[str, Union[str, Opened]]]) -> Dict[str, Any]:
+def form_of(fields: List[Tuple[str, Union[str, Opened]]], digest: Optional[List[bytes]] = None) -> Dict[str, Any]:
     """A form, as the part of a ``Call`` that sends it."""
     boundary = f"novitora-{uuid.uuid4()}"
     pieces: List[Piece] = []
@@ -270,10 +284,92 @@ def form_of(fields: List[Tuple[str, Union[str, Opened]]]) -> Dict[str, Any]:
             continue
         kind = "Content-Type: application/octet-stream"
         pieces.append(f'{head}; filename="{quoted(value.name)}"\r\n{kind}\r\n\r\n'.encode(errors="replace"))
-        pieces.append((value.source, 0, value.source.size))
+        if digest is None:
+            pieces.append((value.source, 0, value.source.size))
+        else:
+            pieces.append((value.source, 0, value.source.size, digest))
         pieces.append(b"\r\n")
     pieces.append(f"--{boundary}--\r\n".encode())
     return {"body": Body(pieces), "headers": {"content-type": f"multipart/form-data; boundary={boundary}"}}
+
+
+def hash_source(source: Source, offset: int, length: int) -> bytes:
+    digest = hashlib.sha256()
+    for chunk in source.read(offset, length):
+        digest.update(chunk)
+    return digest.digest()
+
+
+def digest_of(
+    source: Source,
+    offset: int,
+    length: int,
+    patient: Optional[Callable[[], bool]] = None,
+) -> Flow[bytes]:
+    for tried in range(1, TRIES + 1):
+        try:
+            return (yield Work(lambda: hash_source(source, offset, length)))
+        except Broken as error:
+            if tried >= TRIES:
+                raise NovitoraError(f"The file cannot be read: {error}") from error
+            pause = cast(float, pause_before(tried))
+            yield Sleep(pause)
+            if patient and not patient():
+                raise NovitoraError("Another file could not be sent, so this one is not sent either.") from None
+    raise AssertionError("unreachable")
+
+
+def wait_pause(pause: float, patient: Optional[Callable[[], bool]]) -> Flow[None]:
+    left = pause
+    while left > 0:
+        if patient and not patient():
+            raise NovitoraError("Another file could not be sent, so this one is not sent either.")
+        step = min(left, 1.0) if patient else left
+        yield Sleep(step)
+        left -= step
+
+
+def send_small(
+    settings: Settings,
+    file: Opened,
+    own: RequestOptions,
+    patient: Optional[Callable[[], bool]],
+) -> Flow[Tuple[FileObject, bool]]:
+    sent_digest: List[bytes] = []
+    call = Call(
+        "POST",
+        "/v1/files",
+        takes_key=True,
+        patient=patient,
+        is_step=True,
+        **form_of([("file", file)], sent_digest),
+    )
+    uploaded: FileObject = yield Gated(send_json(settings, call, own))
+    whole = sent_digest[0] if sent_digest else None
+    return uploaded, matches_file(uploaded, whole, None)
+
+
+def check_uploaded(
+    uploaded: FileObject,
+    source: Source,
+    all_parts: Optional[List[Any]],
+    digests: Dict[int, bytes],
+    patient: Optional[Callable[[], bool]],
+) -> Flow[bool]:
+    if not has_checksum(uploaded):
+        return True
+    if all_parts is None:
+        if hex_sha256(uploaded.get("sha256")) is None:
+            return True
+        whole = yield from digest_of(source, 0, source.size, patient)
+        return matches_file(uploaded, whole, None)
+    sorted_parts = sorted(all_parts, key=lambda part: part["offset"])
+    for part in sorted_parts:
+        offset = part["offset"]
+        if offset not in digests:
+            digests[offset] = yield from digest_of(source, offset, part["size"], patient)
+    ordered = [digests[part["offset"]] for part in sorted_parts]
+    return matches_file(uploaded, ordered[0] if len(ordered) == 1 else None, ordered)
 
 
 def send_file(
@@ -285,11 +381,25 @@ def send_file(
 ) -> Flow[FileObject]:
     """Sends a file and gives it back as the API sees it. With the same key a repeat goes on where the first stopped."""
     settings = settings.begin()
-    own = cast(RequestOptions, {**options, "idempotency_key": key})
-    if file.source.size <= ONE_REQUEST:
-        call = Call("POST", "/v1/files", takes_key=True, patient=patient, is_step=True, **form_of([("file", file)]))
-        return (yield Gated(settings.calls.follow("upload", send_json(settings, call, own))))
-    return (yield from settings.calls.follow("upload", send_parts(settings, file, own, options, patient)))
+    tries = TRIES if settings.repeats(options) else 1
+
+    def upload() -> Flow[FileObject]:
+        current_key = key
+        for tried in range(1, tries + 1):
+            own = cast(RequestOptions, {**options, "idempotency_key": current_key})
+            if file.source.size <= ONE_REQUEST:
+                uploaded, matched = yield from send_small(settings, file, own, patient)
+            else:
+                uploaded, matched = yield from send_parts(settings, file, own, options, patient)
+            if matched:
+                return uploaded
+            if tried >= tries:
+                raise ends_as("damaged", NovitoraError("The uploaded file did not match its checksum."))
+            yield from wait_pause(cast(float, pause_before(tried)), patient)
+            current_key = new_repeat_key()
+        raise AssertionError("unreachable")
+
+    return (yield from settings.calls.follow("upload", upload()))
 
 
 def too_slow() -> NovitoraError:
@@ -319,24 +429,27 @@ def send_parts(
     own: RequestOptions,
     options: RequestOptions,
     patient: Optional[Callable[[], bool]],
-) -> Flow[FileObject]:
+) -> Flow[Tuple[FileObject, bool]]:
     """Sends a big file in parts, straight to where it is stored. ``own`` are the options with the file's key."""
     source, name = file
     start = {"name": name, "size": source.size}
     ask = Call("POST", "/v1/files/start-upload", json=start, takes_key=True, patient=patient, is_step=True)
     uploaded: FileObject = yield from send_json(settings, ask, own)
+    digests: Dict[int, bytes] = {}
+    all_parts: Optional[List[Any]] = None
     # The addresses work for about an hour. On a slow line they can end before the last part went: then ask again.
     for _ in range(ROUNDS):
         upload = uploaded.get("upload")
         if not upload:
-            return uploaded
+            return uploaded, (yield from check_uploaded(uploaded, source, all_parts, digests, patient))
+        all_parts = list(upload["parts"])
         failures: List[Exception] = []
-        missing = [part for part in upload["parts"] if not part["received"]]
+        missing = [part for part in all_parts if not part["received"]]
         arrived = arriving(settings, source.size, uploaded["id"])
         arrived(source.size - sum(part["size"] for part in missing))  # an earlier try can have sent some of them
         yield All(
             [
-                send_part(settings, source, part, upload["headers"], options, failures, patient, arrived)
+                send_part(settings, source, part, upload["headers"], options, failures, patient, arrived, digests)
                 for part in missing
             ]
         )
@@ -345,7 +458,8 @@ def send_parts(
             raise failures[0]
         if not expired:
             look = Call("GET", f"/v1/files/{segment(uploaded['id'])}", patient=patient, is_step=True)
-            return (yield from send_json(settings, look, options))
+            ready: FileObject = yield from send_json(settings, look, options)
+            return ready, (yield from check_uploaded(ready, source, all_parts, digests, patient))
         uploaded = yield from send_json(settings, ask, own)
     raise too_slow()
 
@@ -359,15 +473,19 @@ def send_part(
     failures: List[Exception],
     patient: Optional[Callable[[], bool]],
     arrived: Callable[[int], None],
+    digests: Dict[int, bytes],
 ) -> Flow[None]:
     # What waits stops when another part failed, not only when another file did.
     waits = None if patient is None else lambda: not failures and patient()
 
     def put() -> Flow[None]:
         if not failures:
+            digest = yield from digest_of(source, part["offset"], part["size"], waits)
+            digests[part["offset"]] = digest
             body = Body([(source, part["offset"], part["size"])])
             url = settings.link(part["url"])
-            call = Call("PUT", url, body=body, headers=headers, auth=False, patient=waits, is_step=True)
+            part_headers = {**lower(headers), "content-digest": content_digest(digest)}
+            call = Call("PUT", url, body=body, headers=part_headers, auth=False, patient=waits, is_step=True)
             # A storage takes it, whose answer has nothing for us.
             yield from send(settings, call, options, lambda answer: None)
             arrived(part["size"])
@@ -438,7 +556,9 @@ def send_stream_parts(
     if not now:
         return upload.uploaded  # an earlier call with this key has sent it all
     arrived = arriving(settings, size, upload.uploaded["id"])
-    todo = sorted(now["parts"], key=lambda part: part["offset"], reverse=True)
+    all_parts = list(now["parts"])
+    digests: Dict[int, bytes] = {}
+    todo = sorted(all_parts, key=lambda part: part["offset"], reverse=True)
 
     def renew(old: int) -> Flow[None]:
         # New addresses, once for all parts that found the old ones over.
@@ -446,7 +566,7 @@ def send_stream_parts(
             upload.uploaded = yield from send_json(settings, ask, own)
             upload.round += 1
 
-    def next_part() -> Flow[List[Tuple[int, bytearray]]]:
+    def next_part() -> Flow[List[Tuple[int, int, bytearray]]]:
         if failures or not todo:
             return []
         part = todo.pop()
@@ -454,16 +574,19 @@ def send_stream_parts(
         if not todo:
             # Before the last part goes: with that one the file would be complete, whatever else is in the stream.
             yield from file.end()
-        return [(part["number"], body)]
+        return [(part["number"], part["offset"], body)]
 
-    def put(number: int, body: bytearray) -> Flow[None]:
+    def put(number: int, offset: int, body: bytearray) -> Flow[None]:
+        digest: bytes = yield Work(lambda: hashlib.sha256(body).digest())
+        digests[offset] = digest
         for _ in range(ROUNDS):
             old = upload.round
             part = upload.missing(number)
             if part is None:
                 arrived(len(body))  # sent by an earlier call with this key
                 return
-            headers = (upload.uploaded.get("upload") or {}).get("headers") or {}
+            upload_headers = (upload.uploaded.get("upload") or {}).get("headers") or {}
+            headers = {**lower(upload_headers), "content-digest": content_digest(digest)}
             data = Body([(held(body), 0, len(body))])
             url = settings.link(part["url"])
             call = Call("PUT", url, body=data, headers=headers, auth=False, patient=waits, is_step=True)
@@ -487,7 +610,14 @@ def send_stream_parts(
     if failures:
         raise failures[0]
     look = Call("GET", f"/v1/files/{segment(upload.uploaded['id'])}", patient=patient, is_step=True)
-    return (yield from send_json(settings, look, options))
+    ready: FileObject = yield from send_json(settings, look, options)
+    ordered = [digests[part["offset"]] for part in sorted(all_parts, key=lambda part: part["offset"])]
+    if not matches_file(ready, ordered[0] if len(ordered) == 1 else None, ordered):
+        raise ends_as(
+            "damaged",
+            NovitoraError("The uploaded file did not match its checksum. Make a new stream and try again."),
+        )
+    return ready
 
 
 class Turn:

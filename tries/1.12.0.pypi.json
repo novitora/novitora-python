@@ -1,0 +1,15 @@
+{
+  "kind": "try",
+  "package": "novitora",
+  "version": "1.12.0",
+  "source": "pypi",
+  "files": {
+    "novitora-1.12.0-py3-none-any.whl": "sha256:1da9f2fedbc41c2d591a0fb07d402ef04812994d1b9c74b2c2c35d903d15ebd6",
+    "novitora-1.12.0.tar.gz": "sha256:a5258ecf73c1c2af702441ac8f1f01a4b04c1a897188145d94ba00d9b53943ed"
+  },
+  "result": "green",
+  "says": "",
+  "started_at": "2026-12-31T02:20:09Z",
+  "seconds": 14,
+  "key": "novitora-2026-1"
+}

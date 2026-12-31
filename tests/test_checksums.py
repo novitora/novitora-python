@@ -289,7 +289,7 @@ def test_replayed_stream_upload_still_verifies_sha256_parts(serve: Serve, do: Do
         return serve(answer)
 
     bad_server = make_replay(bad_parts)
-    with pytest.raises(NovitoraError, match="Make a new stream"):
+    with pytest.raises(NovitoraError, match="new idempotency_key"):
         do(
             bad_server,
             lambda client: client.run(
@@ -505,3 +505,8 @@ def test_missing_checksum_fields_fall_back_to_size(serve: Serve, do: Do, tmp_pat
     up_file.write_bytes(b"abc")
     up_server = serve(lambda _, reply, count: reply.json(201, {"id": "file_1", "status": "ready", "sha256": None}))
     assert do(up_server, lambda client: client.files.upload(from_path(up_file)))["id"] == "file_1"
+    bad_size = serve(
+        lambda _, reply, count: reply.json(201, {"id": "file_1", "status": "ready", "size": 99, "sha256": None})
+    )
+    with pytest.raises(NovitoraError, match="checksum"):
+        do(bad_size, lambda client: client.files.upload(from_path(up_file), retries=False))

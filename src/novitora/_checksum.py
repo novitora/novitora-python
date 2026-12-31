@@ -51,10 +51,15 @@ def has_checksum(uploaded: Mapping[str, Any]) -> bool:
     return hex_sha256(uploaded.get("sha256")) is not None or hex_sha256(uploaded.get("sha256_parts")) is not None
 
 
-def matches_file(uploaded: Mapping[str, Any], whole: Optional[bytes], parts: Optional[Sequence[bytes]]) -> bool:
+def matches_file(
+    uploaded: Mapping[str, Any],
+    whole: Optional[bytes],
+    parts: Optional[Sequence[bytes]],
+    size: Optional[int] = None,
+) -> bool:
     """Whether a ``FileObject`` from the API matches our locally computed checksums.
 
-    Returns True when the server did not include a comparable checksum (older server or mock).
+    Falls back to comparing ``size`` when the server did not include a comparable checksum.
     """
     server_sha = hex_sha256(uploaded.get("sha256"))
     server_parts = hex_sha256(uploaded.get("sha256_parts"))
@@ -62,4 +67,6 @@ def matches_file(uploaded: Mapping[str, Any], whole: Optional[bytes], parts: Opt
         return server_sha == whole.hex()
     if server_parts is not None and parts is not None:
         return server_parts == parts_sha256(parts)
+    if size is not None and isinstance(uploaded.get("size"), int):
+        return uploaded["size"] == size
     return True

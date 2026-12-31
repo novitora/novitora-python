@@ -346,7 +346,7 @@ def send_small(
     )
     uploaded: FileObject = yield Gated(send_json(settings, call, own))
     whole = sent_digest[0] if sent_digest else None
-    return uploaded, matches_file(uploaded, whole, None)
+    return uploaded, matches_file(uploaded, whole, None, file.source.size)
 
 
 def check_uploaded(
@@ -357,19 +357,19 @@ def check_uploaded(
     patient: Optional[Callable[[], bool]],
 ) -> Flow[bool]:
     if not has_checksum(uploaded):
-        return True
+        return matches_file(uploaded, None, None, source.size)
     if all_parts is None:
         if hex_sha256(uploaded.get("sha256")) is None:
-            return True
+            return matches_file(uploaded, None, None, source.size)
         whole = yield from digest_of(source, 0, source.size, patient)
-        return matches_file(uploaded, whole, None)
+        return matches_file(uploaded, whole, None, source.size)
     sorted_parts = sorted(all_parts, key=lambda part: part["offset"])
     for part in sorted_parts:
         offset = part["offset"]
         if offset not in digests:
             digests[offset] = yield from digest_of(source, offset, part["size"], patient)
     ordered = [digests[part["offset"]] for part in sorted_parts]
-    return matches_file(uploaded, ordered[0] if len(ordered) == 1 else None, ordered)
+    return matches_file(uploaded, ordered[0] if len(ordered) == 1 else None, ordered, source.size)
 
 
 def send_file(
@@ -536,6 +536,15 @@ def send_stream(
         file.close()  # now, and not when all others of this job are sent as well
 
 
+def _stream_damaged() -> NovitoraError:
+    return ends_as(
+        "damaged",
+        NovitoraError(
+            "The uploaded file did not match its checksum. Make a new stream and try again with a new idempotency_key."
+        ),
+    )
+
+
 def send_stream_parts(
     settings: Settings,
     file: StreamFile,
@@ -562,11 +571,10 @@ def send_stream_parts(
                 replayed.append((yield Work(lambda data=piece: hashlib.sha256(data).digest())))
                 left -= len(piece)
             yield from file.end()
-            if not matches_file(upload.uploaded, replayed[0] if len(replayed) == 1 else None, replayed):
-                raise ends_as(
-                    "damaged",
-                    NovitoraError("The uploaded file did not match its checksum. Make a new stream and try again."),
-                )
+            if not matches_file(upload.uploaded, None, replayed, size):
+                raise _stream_damaged()
+        elif not matches_file(upload.uploaded, None, None, size):
+            raise _stream_damaged()
         return upload.uploaded  # an earlier call with this key has sent it all
     arrived = arriving(settings, size, upload.uploaded["id"])
     all_parts = list(now["parts"])
@@ -625,11 +633,8 @@ def send_stream_parts(
     look = Call("GET", f"/v1/files/{segment(upload.uploaded['id'])}", patient=patient, is_step=True)
     ready: FileObject = yield from send_json(settings, look, options)
     ordered = [digests[part["offset"]] for part in sorted(all_parts, key=lambda part: part["offset"])]
-    if not matches_file(ready, ordered[0] if len(ordered) == 1 else None, ordered):
-        raise ends_as(
-            "damaged",
-            NovitoraError("The uploaded file did not match its checksum. Make a new stream and try again."),
-        )
+    if not matches_file(ready, None, ordered, size):
+        raise _stream_damaged()
     return ready
 
 

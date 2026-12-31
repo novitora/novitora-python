@@ -18,8 +18,6 @@ workflows:
     '.github/workflows/security.yml':
         - 'actions/checkout@v7.0.1'
         - 'github/codeql-action@v4.39.7'
-    '.github/workflows/spec-drift.yml':
-        - 'actions/checkout@v7.0.1'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'

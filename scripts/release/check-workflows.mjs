@@ -36,7 +36,7 @@ const TRUSTED_ACTIONS = {
 };
 const TRUSTED_COMMANDS = [
   /^node scripts\/(?:check-npm-version\.mjs|release\/check-signature\.mjs "\$VERSION")$/,
-  /^scripts\/(?:stage-npm|report-spec-drift)\.sh(?: "out\/(?:[\w.-]|\$\{VERSION\})+")?$/,
+  /^scripts\/stage-npm\.sh(?: "out\/(?:[\w.-]|\$\{VERSION\})+")?$/,
   /^scripts\/release\/take-packages\.sh$/,
   /^python3 scripts\/verify_pypi\.py(?: --before)? "\$VERSION"$/,
   /^echo "(?:[\w .]|\$VERSION)+"$/,
@@ -280,7 +280,7 @@ export function check(root = ".", { except = [] } = {}) {
     .map((one) => `scripts/${one.replaceAll("\\", "/")}`)
     .filter((one) => /\.(?:mjs|py|sh)$/.test(one) && !/check-workflows/.test(one));
   const handsOver =
-    /(?:stage-npm|report-spec-drift|check-npm-version|check-signature|take-packages|verify_pypi)\.\w+$/;
+    /(?:stage-npm|check-npm-version|check-signature|take-packages|verify_pypi)\.\w+$/;
   wrong.push(...scripts.flatMap((one) => checkScript(one, read(one), { handsOver: handsOver.test(one) })));
   if (existsSync(join(root, "package.json"))) {
     for (const [name, command] of Object.entries(JSON.parse(read("package.json")).scripts ?? {})) {

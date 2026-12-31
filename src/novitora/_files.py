@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import errno
 import hashlib
 import io
@@ -28,12 +30,12 @@ from typing import (
     Mapping,
     NamedTuple,
     Optional,
+    Sequence,
     Tuple,
     Union,
     cast,
 )
 
-from ._checksum import content_digest, has_checksum, hex_sha256, matches_file
 from ._clean import one_line
 from ._errors import APIError, InvalidRequestError, NotFoundError, NovitoraError, about_file
 from ._last_calls import ends_as
@@ -291,6 +293,49 @@ def form_of(fields: List[Tuple[str, Union[str, Opened]]], digest: Optional[List[
         pieces.append(b"\r\n")
     pieces.append(f"--{boundary}--\r\n".encode())
     return {"body": Body(pieces), "headers": {"content-type": f"multipart/form-data; boundary={boundary}"}}
+
+
+REPR_DIGEST = re.compile(r"(?:^|,)\s*sha-256=:([A-Za-z0-9+/]{43}=):\s*(?=,|$)")
+
+
+def hex_sha256(value: object) -> Optional[str]:
+    return value.strip().lower() or None if isinstance(value, str) else None
+
+
+def content_digest(digest: bytes) -> str:
+    return f"sha-256=:{base64.b64encode(digest).decode('ascii')}:"
+
+
+def repr_digest(header: Optional[str]) -> Optional[str]:
+    found = REPR_DIGEST.search(header) if header else None
+    if not found:
+        return None
+    try:
+        raw = base64.b64decode(found[1], validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return raw.hex() if len(raw) == 32 else None
+
+
+def has_checksum(uploaded: Mapping[str, Any]) -> bool:
+    return hex_sha256(uploaded.get("sha256")) is not None or hex_sha256(uploaded.get("sha256_parts")) is not None
+
+
+def matches_file(
+    uploaded: Mapping[str, Any],
+    whole: Optional[bytes],
+    parts: Optional[Sequence[bytes]],
+    size: Optional[int] = None,
+) -> bool:
+    server_sha = hex_sha256(uploaded.get("sha256"))
+    server_parts = hex_sha256(uploaded.get("sha256_parts"))
+    if server_sha is not None and whole is not None:
+        return server_sha == whole.hex()
+    if server_parts is not None and parts is not None:
+        return server_parts == hashlib.sha256(b"".join(parts)).hexdigest()
+    if size is not None and isinstance(uploaded.get("size"), int):
+        return uploaded["size"] == size
+    return True
 
 
 def hash_source(source: Source, offset: int, length: int) -> bytes:

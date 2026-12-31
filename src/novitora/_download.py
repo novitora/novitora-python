@@ -34,10 +34,10 @@ from urllib.parse import unquote
 import anyio
 import anyio.to_thread
 
-from ._checksum import hex_sha256, repr_digest
 from ._clean import safe_name
 from ._errors import APIConnectionError, APIError, NovitoraError, about_file
 from ._events import Watch
+from ._files import hex_sha256, repr_digest
 from ._last_calls import Ending, ends_as, time_over
 from ._steps import (
     TRIES,
@@ -161,10 +161,16 @@ class Reading:
         """The clock of ``download()`` or of ``save()``, whichever is over first."""
         self.end = end
         """Hears how the whole download ended: with the last of its bytes, not with the first."""
-        self.size: Optional[int] = file.get("size") if file else None
-        self.expected_sha256: Optional[str] = hex_sha256(file.get("sha256")) if file else None
-        self.hash = hashlib.sha256()
         self.full_tries = 1
+        self.is_zip = False
+        self.last: Deque[Bytes] = deque()
+        """Pieces of a ZIP, whose end says whether it is whole."""
+        self._reset()
+
+    def _reset(self) -> None:
+        self.size: Optional[int] = self.file.get("size") if self.file else None
+        self.expected_sha256: Optional[str] = hex_sha256(self.file.get("sha256")) if self.file else None
+        self.hash = hashlib.sha256()
         self.tag: Optional[str] = None
         self.packed = False
         self.received = 0
@@ -172,9 +178,7 @@ class Reading:
         """Where the connection that is open now began."""
         self.tried = 1
         self.skip = 0
-        self.is_zip = False
-        self.last: Deque[Bytes] = deque()
-        """Pieces of a ZIP, whose end says whether it is whole."""
+        self.last.clear()
         self.kept = 0
 
     def check(self, answer: Answer) -> None:
@@ -310,17 +314,7 @@ class Reading:
             self.watch.again(problem, pause)
             yield Sleep(pause)
             self.full_tries += 1
-            self.received = 0
-            self.since = 0
-            self.tried = 1
-            self.skip = 0
-            self.packed = False
-            self.tag = None
-            self.size = self.file.get("size") if self.file else None
-            self.expected_sha256 = hex_sha256(self.file.get("sha256")) if self.file else None
-            self.last.clear()
-            self.kept = 0
-            self.hash = hashlib.sha256()
+            self._reset()
             call = Call(
                 "GET",
                 self.call.path,

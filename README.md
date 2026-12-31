@@ -222,7 +222,10 @@ for file in client.jobs.outputs(job["id"]):
 ```
 
 A job with several files gives a ZIP, and the loop gives them one by one: `job["outputs"]` has only the first 100. A
-download that breaks goes on where it stopped. Results are deleted after 24 hours, or as soon as you have them:
+download that breaks goes on where it stopped. Standalone uploads (`files.upload()`, `from_stream()`, batch files, and
+files over 20 MB in `run()`) and single-file downloads are checked by their SHA-256 checksum: a part or download whose
+bytes changed on the way is sent or fetched again, and a damaged file never gets its name. Results are deleted after 24
+hours, or as soon as you have them:
 
 ```python
 save(client.download(job), "out/", then_delete=True)

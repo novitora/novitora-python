@@ -689,9 +689,10 @@ def tries_of(
             if status == 404 and call.method == "DELETE" and may_be_done:
                 watch.end(answer)
                 return cast(T, None)
+            problem = make_api_error(status, read_error(answer), answer.headers)
             may_be_done = may_be_done or is_broken(status)
             refused = did_nothing(status)
-            again = refused or (is_broken(status) and always)
+            again = refused or ((is_broken(status) or (status == 409 and problem.retryable)) and always)
             pause = None
             if refused and call.patient and tries > 1 and retry_after_seconds(answer.headers) is not None:
                 pause = cast(float, pause_before(tried, answer.headers, is_patient=True))
@@ -701,7 +702,6 @@ def tries_of(
                     pause = None
             elif again and tried < tries:
                 pause = pause_before(tried, answer.headers)
-            problem = make_api_error(status, read_error(answer), answer.headers)
             if pause is None:
                 raise problem
             watch.again(problem, pause)

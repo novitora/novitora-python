@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import secrets
@@ -36,7 +37,8 @@ import anyio.to_thread
 from ._clean import safe_name
 from ._errors import APIConnectionError, APIError, NovitoraError, about_file
 from ._events import Watch
-from ._last_calls import Ending, time_over
+from ._files import hex_sha256, repr_digest
+from ._last_calls import Ending, ends_as, time_over
 from ._steps import (
     TRIES,
     Answer,
@@ -128,6 +130,10 @@ def is_whole_zip(end: Bytes, length: int) -> bool:
     return False
 
 
+class _RestartDownload(Exception):
+    """Internal signal to discard partial bytes and restart the download from byte 0."""
+
+
 class Reading:
     """A download that goes on where it stopped when the connection breaks."""
 
@@ -155,7 +161,16 @@ class Reading:
         """The clock of ``download()`` or of ``save()``, whichever is over first."""
         self.end = end
         """Hears how the whole download ended: with the last of its bytes, not with the first."""
-        self.size: Optional[int] = file.get("size") if file else None
+        self.full_tries = 1
+        self.is_zip = False
+        self.last: Deque[Bytes] = deque()
+        """Pieces of a ZIP, whose end says whether it is whole."""
+        self._reset()
+
+    def _reset(self) -> None:
+        self.size: Optional[int] = self.file.get("size") if self.file else None
+        self.expected_sha256: Optional[str] = hex_sha256(self.file.get("sha256")) if self.file else None
+        self.hash = hashlib.sha256()
         self.tag: Optional[str] = None
         self.packed = False
         self.received = 0
@@ -163,9 +178,7 @@ class Reading:
         """Where the connection that is open now began."""
         self.tried = 1
         self.skip = 0
-        self.is_zip = False
-        self.last: Deque[Bytes] = deque()
-        """Pieces of a ZIP, whose end says whether it is whole."""
+        self.last.clear()
         self.kept = 0
 
     def check(self, answer: Answer) -> None:
@@ -174,10 +187,17 @@ class Reading:
             raise not_the_result("an empty answer came")
         headers = answer.headers
         tag = headers.get("etag")
+        header_sha = repr_digest(headers.get("repr-digest"))
         if self.received:
             if tag != self.tag:
                 raise NovitoraError("The file changed while it was being downloaded.")
+            if self.expected_sha256 is not None and header_sha is not None and header_sha != self.expected_sha256:
+                raise NovitoraError("The file changed while it was being downloaded.")
             self.skip = 0 if answer.status == 206 else self.received
+        elif header_sha is not None:
+            if self.expected_sha256 is not None and header_sha != self.expected_sha256:
+                raise not_the_result("the server sent a file with a different checksum")
+            self.expected_sha256 = header_sha
         # Some send a part also to a request that asked for no part.
         if answer.status == 206:
             part = re.match(r"bytes (\d+)-\d+/(\d+)?", headers.get("content-range", ""))
@@ -220,12 +240,14 @@ class Reading:
         self.since = self.received
         self.tried = max(self.tried, answer.tried)  # the tries before the first byte count as well
 
-    def next(self) -> Flow[Optional[Bytes]]:
+    def next(self, *, can_restart: bool = False) -> Flow[Optional[Bytes]]:
         try:
             if self.total is None:
-                chunk = yield from self.next_chunk()
+                chunk = yield from self.next_chunk(can_restart=can_restart)
             else:
-                chunk = yield Within(self.total, self.next_chunk())
+                chunk = yield Within(self.total, self.next_chunk(can_restart=can_restart))
+        except _RestartDownload:
+            raise
         except BaseException as error:
             self.end(error)
             self.watch.end(error=error)
@@ -240,7 +262,7 @@ class Reading:
         if self.settings.told:
             self.settings.told.progress("download", self.received, self.size, is_end=is_end or None)
 
-    def next_chunk(self) -> Flow[Optional[Bytes]]:
+    def next_chunk(self, *, can_restart: bool = False) -> Flow[Optional[Bytes]]:
         while True:
             try:
                 chunk: Optional[Bytes] = yield NextChunk(self.answer.chunks)
@@ -255,6 +277,11 @@ class Reading:
                 yield from self.take((yield from self.ask_again(cause)))
                 continue
             if chunk is None:
+                if self.expected_sha256 is not None and self.hash.hexdigest() != self.expected_sha256:
+                    yield Close(self.answer.response)
+                    if can_restart and self.settings.repeats(self.options) and self.full_tries < TRIES:
+                        raise _RestartDownload()
+                    raise ends_as("damaged", NovitoraError("The downloaded file did not match its checksum."))
                 self.tell(is_end=True)
                 self.watch.end(self.answer)
                 return None
@@ -266,6 +293,8 @@ class Reading:
                 if self.size is not None and self.received > self.size:
                     self.end("damaged")
                     raise not_the_result(f"more than its {self.size} bytes came")
+                if self.expected_sha256 is not None:
+                    self.hash.update(chunk)
                 if self.received - self.since >= PROGRESS:
                     self.tried = 1
                 if self.has_end():
@@ -275,6 +304,40 @@ class Reading:
                         self.kept -= len(self.last.popleft())
                 self.tell()
                 return chunk
+
+    def restart(self) -> Flow[None]:
+        """Discards what arrived and starts the download again from byte 0."""
+
+        def work() -> Flow[None]:
+            problem = ends_as("damaged", NovitoraError("The downloaded file did not match its checksum."))
+            pause = cast(float, pause_before(self.full_tries))
+            self.watch.again(problem, pause)
+            yield Sleep(pause)
+            self.full_tries += 1
+            self._reset()
+            call = Call(
+                "GET",
+                self.call.path,
+                headers=self.call.headers,
+                auth=self.call.auth,
+                attempt=self.full_tries,
+                is_step=True,
+                watch=self.watch,
+            )
+            answer = yield from send(self.settings, call, self.options, lambda answer: answer, stream=True)
+            yield from self.take(answer)
+
+        try:
+            if self.total is None:
+                yield from work()
+            else:
+                yield Within(self.total, work())
+        except BaseException as error:
+            self.end(error)
+            self.watch.end(error=error)
+            if isinstance(error, NovitoraError):
+                about(self.thing, error)
+            raise
 
     def ask_again(self, cause: Exception) -> Flow[Answer]:
         # Counts the tries itself, so the request below it is sent once each time.
@@ -391,15 +454,23 @@ class Download(_Facts):
         super().__init__(reading)
         self._client = client
 
-    def __iter__(self) -> Iterator[Bytes]:
-        """The bytes as they come. When the connection breaks it goes on where it stopped."""
+    def _chunks(self, *, can_restart: bool = False) -> Iterator[Bytes]:
+        restarting = False
         try:
             if self._rest:
                 yield self._taken(-1)
-            while (chunk := self._client.run(self._reading.next())) is not None:
+            while (chunk := self._client.run(self._reading.next(can_restart=can_restart))) is not None:
                 yield chunk
+        except _RestartDownload:
+            restarting = True
+            raise
         finally:
-            self.close()
+            if not restarting:
+                self.close()
+
+    def __iter__(self) -> Iterator[Bytes]:
+        """The bytes as they come. When the connection breaks it goes on where it stopped."""
+        yield from self._chunks()
 
     def read(self, size: Optional[int] = -1, /) -> Bytes:
         """The next bytes, or all that are left. Nothing at the end. For what wants a file that it can read."""
@@ -416,7 +487,13 @@ class Download(_Facts):
         return self._taken(count)
 
     def bytes(self) -> Bytes:
-        return b"".join(self)
+        can_restart = not self._rest and self._reading.received == 0
+        while True:
+            try:
+                return b"".join(self._chunks(can_restart=can_restart))
+            except _RestartDownload:
+                self._client.run(self._reading.restart())
+                self.size = self._reading.size
 
     def text(self) -> str:
         return self.bytes().decode(errors="replace")
@@ -435,15 +512,24 @@ class AsyncDownload(_Facts):
         super().__init__(reading)
         self._client = client
 
-    async def __aiter__(self) -> AsyncIterator[Bytes]:
-        """The bytes as they come. When the connection breaks it goes on where it stopped."""
+    async def _chunks(self, *, can_restart: bool = False) -> AsyncIterator[Bytes]:
+        restarting = False
         try:
             if self._rest:
                 yield self._taken(-1)
-            while (chunk := await self._client.run(self._reading.next())) is not None:
+            while (chunk := await self._client.run(self._reading.next(can_restart=can_restart))) is not None:
                 yield chunk
+        except _RestartDownload:
+            restarting = True
+            raise
         finally:
-            await self.close()
+            if not restarting:
+                await self.close()
+
+    async def __aiter__(self) -> AsyncIterator[Bytes]:
+        """The bytes as they come. When the connection breaks it goes on where it stopped."""
+        async for chunk in self._chunks():
+            yield chunk
 
     async def read(self, size: Optional[int] = -1, /) -> Bytes:
         """The next bytes, or all that are left. Nothing at the end. For what wants a file that it can read."""
@@ -460,7 +546,13 @@ class AsyncDownload(_Facts):
         return self._taken(count)
 
     async def bytes(self) -> Bytes:
-        return b"".join([chunk async for chunk in self])
+        can_restart = not self._rest and self._reading.received == 0
+        while True:
+            try:
+                return b"".join([chunk async for chunk in self._chunks(can_restart=can_restart)])
+            except _RestartDownload:
+                await self._client.run(self._reading.restart())
+                self.size = self._reading.size
 
     async def text(self) -> str:
         return (await self.bytes()).decode(errors="replace")
@@ -614,11 +706,20 @@ def save(
     _limit(download, total)
     target: Optional[Path] = None
     partial: Optional[Path] = None
+    can_restart = not download._rest and download._reading.received == 0
     try:
         target, partial = places(download.name, path)
-        with _make_ready(target, partial, download) as file:
-            for chunk in download:
-                file.write(chunk)
+        while True:
+            try:
+                with _make_ready(target, partial, download) as file:
+                    for chunk in download._chunks(can_restart=can_restart):
+                        file.write(chunk)
+                break
+            except _RestartDownload:
+                with suppress(OSError):
+                    partial.unlink()
+                download._client.run(download._reading.restart())
+                download.size = download._reading.size
         _put(partial, target, then_delete, download._reading.size)
     except BaseException as error:
         if partial:
@@ -655,11 +756,20 @@ async def _save_async(
     _limit(result, total)
     target: Optional[Path] = None
     partial: Optional[Path] = None
+    can_restart = not result._rest and result._reading.received == 0
     try:
         target, partial = places(result.name, path)
-        with _make_ready(target, partial, result) as file:
-            async for chunk in result:
-                await anyio.to_thread.run_sync(file.write, chunk)
+        while True:
+            try:
+                with _make_ready(target, partial, result) as file:
+                    async for chunk in result._chunks(can_restart=can_restart):
+                        await anyio.to_thread.run_sync(file.write, chunk)
+                break
+            except _RestartDownload:
+                with suppress(OSError):
+                    partial.unlink()
+                await result._client.run(result._reading.restart())
+                result.size = result._reading.size
         await anyio.to_thread.run_sync(_put, partial, target, then_delete, result._reading.size)
     except BaseException as error:
         if partial:

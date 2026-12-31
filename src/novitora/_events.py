@@ -97,7 +97,8 @@ class RetryEvent(TypedDict):
     attempt: int
     """The number of the try that follows: 2 for the first repeat."""
     reason: str
-    """``connection_lost``, ``timeout``, ``rate_limited`` (429), ``unavailable`` (425, 503) or ``server_error``."""
+    """``connection_lost``, ``timeout``, ``rate_limited`` (429), ``unavailable`` (425, 503), ``damaged`` or
+    ``server_error``."""
     wait_ms: int
     """The pause before it."""
     status: NotRequired[int]
@@ -235,7 +236,9 @@ def reason_of(error: BaseException, is_late: bool) -> str:
     if is_late or isinstance(error, APITimeoutError):
         return "timeout"
     if not isinstance(error, APIError):
-        return "connection_lost"
+        return "damaged" if end_of(error) == "damaged" else "connection_lost"
+    if error.status == 409:
+        return "damaged"
     return "rate_limited" if error.status == 429 else "unavailable" if did_nothing(error.status) else "server_error"
 
 

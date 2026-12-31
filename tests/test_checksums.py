@@ -259,6 +259,60 @@ def test_stream_upload_sends_content_digest_and_checks_sha256_parts(serve: Serve
         )
 
 
+def test_replayed_stream_upload_still_verifies_sha256_parts(serve: Serve, do: Do) -> None:
+    part_size = 8 * MB
+    data = b"a" * part_size + b"b" * part_size + b"c" * (5 * MB)
+    part_bodies = [data[:part_size], data[part_size : 2 * part_size], data[2 * part_size :]]
+    good_parts = parts_digest(part_bodies)
+    bad_parts = parts_digest([part_bodies[1], part_bodies[0], part_bodies[2]])
+    started_jobs = 0
+
+    def make_replay(sha_parts: str) -> Any:
+        def answer(request: Seen, reply: Reply, count: int) -> None:
+            nonlocal started_jobs
+            if request.path == "/v1/files/start-upload":
+                reply.json(
+                    200,
+                    {
+                        "id": "file_replayed",
+                        "status": "ready",
+                        "size": len(data),
+                        "sha256": None,
+                        "sha256_parts": sha_parts,
+                        "upload": None,
+                    },
+                )
+            elif request.path.startswith("/v1/tools/convert"):
+                started_jobs += 1
+                reply.json(201, job("succeeded"))
+
+        return serve(answer)
+
+    bad_server = make_replay(bad_parts)
+    with pytest.raises(NovitoraError, match="Make a new stream"):
+        do(
+            bad_server,
+            lambda client: client.run(
+                "convert",
+                {"file": from_stream(io.BytesIO(data), name="film.mov", size=len(data)), "to": "mp4"},
+                idempotency_key="same-key",
+            ),
+        )
+    assert started_jobs == 0
+
+    good_server = make_replay(good_parts)
+    done = do(
+        good_server,
+        lambda client: client.run(
+            "convert",
+            {"file": from_stream(io.BytesIO(data), name="film.mov", size=len(data)), "to": "mp4"},
+            idempotency_key="same-key",
+        ),
+    )
+    assert done["status"] == "succeeded"
+    assert started_jobs == 1
+
+
 def test_download_save_restarts_from_byte_zero_on_wrong_byte(serve: Serve, do: Do, tmp_path: Path) -> None:
     good = bytes(range(256)) * 1200  # 307,200 bytes
     damaged = bytearray(good)

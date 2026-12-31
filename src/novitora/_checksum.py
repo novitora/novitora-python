@@ -62,6 +62,4 @@ def matches_file(uploaded: Mapping[str, Any], whole: Optional[bytes], parts: Opt
         return server_sha == whole.hex()
     if server_parts is not None and parts is not None:
         return server_parts == parts_sha256(parts)
-    if server_sha is not None and parts is not None and len(parts) == 1:
-        return server_sha == parts[0].hex()
     return True

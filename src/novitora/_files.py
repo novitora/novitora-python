@@ -554,6 +554,19 @@ def send_stream_parts(
     upload = Upload((yield from send_json(settings, ask, own)))
     now = upload.uploaded.get("upload")
     if not now:
+        if has_checksum(upload.uploaded):
+            replayed: List[bytes] = []
+            left = size
+            while left > 0:
+                piece = yield from file.take(min(part_size, left))
+                replayed.append((yield Work(lambda data=piece: hashlib.sha256(data).digest())))
+                left -= len(piece)
+            yield from file.end()
+            if not matches_file(upload.uploaded, replayed[0] if len(replayed) == 1 else None, replayed):
+                raise ends_as(
+                    "damaged",
+                    NovitoraError("The uploaded file did not match its checksum. Make a new stream and try again."),
+                )
         return upload.uploaded  # an earlier call with this key has sent it all
     arrived = arriving(settings, size, upload.uploaded["id"])
     all_parts = list(now["parts"])
